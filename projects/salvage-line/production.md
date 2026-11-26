@@ -20,7 +20,8 @@ steel when the stockpile runs low on reusable parts.
 | Aluminum | Heatsinks and window frames | Light casings and heat sinks |
 | Copper | Wiring and motors | Coils and conductors |
 | Lithium | Discarded batteries | Power cells |
-| Plastics | Cases and packaging | Insulation and moulded housings |
+| Rigid plastic | Appliance cases and rigid packaging | Housings and panels |
+| Flexible plastic | Cable jackets and soft grips | Seals and pads |
 
 Recover usable boards, sensors and memory modules from discarded
 electronics. Keep them as separate salvage streams for later recipes.
@@ -36,14 +37,44 @@ player supplies.
 | Motor | Iron core, copper coil and steel shaft | Tracks and grippers |
 | Gripper | Motor and steel jaws | Scavengers and industrial arms |
 | Power pack | Lithium cell, copper contacts and aluminum casing | Mobile robots |
-| Controller | Salvaged board, copper conductors and plastic insulation | Robots and androids |
+| Controller | Salvaged board, copper conductors and insulation sleeves | Robots and androids |
 | Sensor head | Salvaged sensor, controller and aluminum housing | Scouts and androids |
 | Joint | Motor, steel bearing and position sensor | Industrial arms and androids |
-| Body shell | Aluminum ribs and moulded plastics | Androids |
+| Body shell | Aluminum ribs and rigid panels | Androids |
 | Synthetic tissue | Reclaimed polymer and nutrient gel | Androids |
 
 Recover nutrient gel from sealed medical waste in a later district.
 It supplies a branch of the line that opens after the first robots.
+
+## Choose how to make plastic parts
+
+The sorter separates rigid and flexible plastic. Prepare each stream as
+feedstock for either a 3D printer or an injection moulder. The rigid
+feedstock has the properties of ABS in the game. The flexible feedstock
+has a rubber-like finish.
+
+| Feedstock | Parts the player can select |
+| --- | --- |
+| Rigid | Controller housing, cable clip or body panel |
+| Flexible | Insulation sleeve, joint seal or gripper pad |
+
+| Machine | Research and construction | Production |
+| --- | --- | --- |
+| 3D printer | Little research and a short build | Makes parts slowly. Select a new recipe between parts. |
+| Injection moulder | More research and a long build | Makes batches quickly. Fit a mould for the selected part. |
+
+Each machine runs one selected recipe at a time. The part has the same
+use in an assembly from either machine. Keep a printer for short runs
+and repairs. Give the moulder a steady order for a part that many builds
+need. A change of mould stops production until the new mould is in place.
+
+For example, print the first sleeves for the scavenger controllers.
+When several lines start to use sleeves, build a moulder for the regular
+supply. The printer can switch to gripper pads or a spare housing.
+
+The machine panel shows the installed feedstock, the selected part and
+the output rate. The build menu shows the research and construction time.
+When the moulder needs a change, show the required mould in the panel.
 
 ## Build machines that change the yard
 
