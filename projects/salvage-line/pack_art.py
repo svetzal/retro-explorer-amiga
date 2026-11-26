@@ -5,7 +5,7 @@ from random import Random
 from struct import pack
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 ART = Path(__file__).parent / "art"
 PALETTE = (
@@ -26,16 +26,45 @@ PALETTE = (
     0xBBD,
     0xFFF,
 )
-FONT = ImageFont.load_default(size=10)
-DIGIT_ROWS = (
-    ("01110", "10001", "10001", "10001", "10001", "10001", "01110"),
-    ("00100", "01100", "00100", "00100", "00100", "00100", "01110"),
-    ("01110", "10001", "00001", "00010", "00100", "01000", "11111"),
-    ("11110", "00001", "00001", "01110", "00001", "00001", "11110"),
-    ("00010", "00110", "01010", "10010", "11111", "00010", "00010"),
-    ("11111", "10000", "10000", "11110", "00001", "00001", "11110"),
-    ("00110", "01000", "10000", "11110", "10001", "10001", "01110"),
-)
+# Each row is a mask with the most significant bit on the left.
+GLYPHS = {
+    "A": (14, 17, 17, 31, 17, 17, 17),
+    "B": (30, 17, 17, 30, 17, 17, 30),
+    "C": (15, 16, 16, 16, 16, 16, 15),
+    "D": (30, 17, 17, 17, 17, 17, 30),
+    "E": (31, 16, 16, 30, 16, 16, 31),
+    "F": (31, 16, 16, 30, 16, 16, 16),
+    "G": (15, 16, 16, 23, 17, 17, 15),
+    "H": (17, 17, 17, 31, 17, 17, 17),
+    "I": (7, 2, 2, 2, 2, 2, 7),
+    "J": (7, 1, 1, 1, 1, 17, 14),
+    "K": (17, 18, 20, 24, 20, 18, 17),
+    "L": (16, 16, 16, 16, 16, 16, 31),
+    "M": (17, 27, 21, 21, 17, 17, 17),
+    "N": (17, 25, 25, 21, 19, 19, 17),
+    "O": (14, 17, 17, 17, 17, 17, 14),
+    "P": (30, 17, 17, 30, 16, 16, 16),
+    "Q": (14, 17, 17, 17, 21, 18, 13),
+    "R": (30, 17, 17, 30, 20, 18, 17),
+    "S": (15, 16, 16, 14, 1, 1, 30),
+    "T": (31, 4, 4, 4, 4, 4, 4),
+    "U": (17, 17, 17, 17, 17, 17, 14),
+    "V": (17, 17, 17, 17, 17, 10, 4),
+    "W": (17, 17, 17, 21, 21, 27, 17),
+    "X": (17, 17, 10, 4, 10, 17, 17),
+    "Y": (17, 17, 10, 4, 4, 4, 4),
+    "Z": (31, 1, 2, 4, 8, 16, 31),
+    "0": (14, 17, 19, 21, 25, 17, 14),
+    "1": (4, 12, 4, 4, 4, 4, 14),
+    "2": (14, 17, 1, 2, 4, 8, 31),
+    "3": (30, 1, 1, 14, 1, 1, 30),
+    "4": (2, 6, 10, 18, 31, 2, 2),
+    "5": (31, 16, 16, 30, 1, 1, 30),
+    "6": (6, 8, 16, 30, 17, 17, 14),
+    "/": (1, 1, 2, 4, 8, 16, 16),
+    " ": (0,) * 7,
+}
+GLYPH_WIDTHS = {" ": 3, "1": 5}
 MESSAGES = (
     "THIS PAD NEEDS A GATHERER",
     "THIS PAD NEEDS A BELT",
@@ -43,20 +72,41 @@ MESSAGES = (
     "THIS PAD NEEDS A BEND",
     "THIS PAD NEEDS A PLASTIC BIN",
     "THIS PAD NEEDS A STEEL BIN",
-    "Gatherer  /  Pulls scrap from the junk pile",
-    "Belt  /  Carries items east",
-    "Sorter  /  Separates plastic from steel",
-    "Bend  /  Turns items from southbound to eastbound",
-    "Plastic bin  /  Receives sorted plastic",
-    "Steel bin  /  Receives sorted steel",
+    "GATHERER / COLLECTS SCRAP",
+    "BELT / MOVES ITEMS EAST",
+    "SORTER / SPLITS PLASTIC AND STEEL",
+    "BEND / TURNS ITEMS FROM SOUTH TO EAST",
+    "PLASTIC BIN / STORES PLASTIC",
+    "STEEL BIN / STORES STEEL",
 )
 
 
 def canvas(size: tuple[int, int], colour: int = 0) -> tuple[Image.Image, ImageDraw.ImageDraw]:
     image = Image.new("P", size, colour)
     draw = ImageDraw.Draw(image)
-    draw.fontmode = "1"
     return image, draw
+
+
+def draw_text(image: Image.Image, xy: tuple[int, int], text: str, colour: int) -> None:
+    x, y = xy
+    draw = ImageDraw.Draw(image)
+    for letter in text:
+        rows = GLYPHS[letter]
+        width = GLYPH_WIDTHS.get(letter, max(rows).bit_length())
+        if x + width > image.width or y + len(rows) > image.height:
+            raise ValueError(f"Text does not fit at {xy}: {text}")
+        for dy, row in enumerate(rows):
+            for dx in range(width):
+                if row & (1 << (width - 1 - dx)):
+                    draw.point((x + dx, y + dy), colour)
+        x += width + 1
+
+
+def finish_tile(image: Image.Image, kind: int, label_colour: int = 10) -> Image.Image:
+    tile = image.resize((24, 24), Image.Resampling.NEAREST)
+    if kind in (6, 7):
+        draw_text(tile, (9, 13), "P" if kind == 6 else "S", label_colour)
+    return tile
 
 
 def draw_building(d: ImageDraw.ImageDraw, kind: int) -> None:
@@ -98,7 +148,6 @@ def draw_building(d: ImageDraw.ImageDraw, kind: int) -> None:
         rect((4, 7, 28, 26), fill=4, outline=0)
         rect((6, 8, 26, 20), fill=colour)
         rect((8, 10, 24, 18), fill=11 if kind == 6 else 3)
-        d.text((10, 18), "P" if kind == 6 else "S", font=FONT, fill=10)
 
 
 def ground_tile(seed: int, feature: str = "") -> Image.Image:
@@ -128,7 +177,6 @@ def ground_tile(seed: int, feature: str = "") -> Image.Image:
 def yard_tile(kind: int, item: int = 0, *, blueprint: bool = False) -> Image.Image:
     image = ground_tile(42)
     d = ImageDraw.Draw(image)
-    d.fontmode = "1"
     rect = d.rectangle
     line = d.line
     if blueprint:
@@ -161,16 +209,16 @@ def backdrop() -> Image.Image:
     draw_field(image)
     d.rectangle((24, 20, 103, 35), fill=0, outline=7)
     d.rectangle((216, 20, 295, 35), fill=0, outline=7)
-    d.text((29, 21), "PLASTIC", font=FONT, fill=13)
-    d.text((88, 21), "/3", font=FONT, fill=14)
-    d.text((222, 21), "STEEL", font=FONT, fill=14)
-    d.text((280, 21), "/3", font=FONT, fill=14)
+    draw_text(image, (29, 24), "PLASTIC", 13)
+    draw_text(image, (88, 24), "/3", 14)
+    draw_text(image, (222, 24), "STEEL", 14)
+    draw_text(image, (280, 24), "/3", 14)
     for slot in range(6):
         x = 16 + slot * 48
         d.rectangle((x, 161, x + 47, 184), fill=1, outline=2)
         icon, icon_draw = canvas((32, 32), 1)
         draw_building(icon_draw, slot + 2)
-        image.paste(icon.resize((24, 24), Image.Resampling.NEAREST), (x + 6, 161))
+        image.paste(finish_tile(icon, slot + 2), (x + 6, 161))
     return image
 
 
@@ -198,9 +246,8 @@ def encode(image: Image.Image) -> bytes:
 
 
 def pack_art() -> None:
-    tiles = [yard_tile(kind, item) for kind in range(2, 8) for item in range(4)]
-    tiles.extend(yard_tile(kind, blueprint=True) for kind in range(2, 8))
-    packed_tiles = [encode(tile.resize((24, 24), Image.Resampling.NEAREST)) for tile in tiles]
+    tiles = [finish_tile(yard_tile(kind, item), kind) for kind in range(2, 8) for item in range(4)]
+    tiles.extend(finish_tile(yard_tile(kind, blueprint=True), kind, 5) for kind in range(2, 8))
     screen = backdrop()
     # The first entry restores the terrain when the overlay closes.
     messages = [encode(screen.crop((32, 141, 288, 155)))]
@@ -208,16 +255,14 @@ def pack_art() -> None:
         image, d = canvas((256, 14))
         colour = 8 if index < 6 else 13
         d.rectangle((0, 0, 255, 13), outline=7)
-        d.text((5, 1), message, font=FONT, fill=colour)
+        draw_text(image, (5, 4), message, colour)
         messages.append(encode(image))
     digits = []
-    for rows in DIGIT_ROWS:
-        image, d = canvas((8, 12))
-        for y, row in enumerate(rows, start=3):
-            for x, pixel in enumerate(row, start=1):
-                if pixel == "1":
-                    d.point((x, y), 15)
+    for digit in range(7):
+        image, _ = canvas((8, 12))
+        draw_text(image, (1, 3), str(digit), 15)
         digits.append(encode(image))
+    packed_tiles = [encode(tile) for tile in tiles]
     data = pack(">16H", *PALETTE) + encode(screen) + b"".join(packed_tiles + messages + digits)
     (ART / "tutorial.bin").write_bytes(data)
 
