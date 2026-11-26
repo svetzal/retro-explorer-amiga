@@ -23,12 +23,14 @@ MESSAGE_BYTES equ PLANES*14*32
 TILE_COUNT  equ TOOL_COUNT*5
 MESSAGE_COUNT equ 1+TOOL_COUNT*2
 DIGIT_COUNT equ 7
+CURSOR_X    equ YARD_X+32
+CURSOR_Y    equ TOOL_Y-6
 
 init_tutorial:
         move.w  JOY0DAT(a5),old_mouse
         rts
 
-; Mouse counters wrap as bytes. Add each signed delta to a screen coordinate.
+; Mouse counters wrap as bytes. Accumulate each count as half a screen pixel.
 read_mouse:
         move.w  JOY0DAT(a5),d0
         move.w  old_mouse,d1
@@ -36,18 +38,22 @@ read_mouse:
         move.w  d0,d2
         sub.b   d1,d2
         ext.w   d2
-        add.w   mouse_x,d2
-        move.w  #317,d3
+        add.w   mouse_x_half,d2
+        move.w  #317*2,d3
         bsr.s   clamp_mouse
+        move.w  d2,mouse_x_half
+        lsr.w   #1,d2
         move.w  d2,mouse_x
         lsr.w   #8,d0
         lsr.w   #8,d1
         move.w  d0,d2
         sub.b   d1,d2
         ext.w   d2
-        add.w   mouse_y,d2
-        move.w  #197,d3
+        add.w   mouse_y_half,d2
+        move.w  #197*2,d3
         bsr.s   clamp_mouse
+        move.w  d2,mouse_y_half
+        lsr.w   #1,d2
         move.w  d2,mouse_y
         bsr.s   update_hover
         btst    #6,CIAAPRA
@@ -65,9 +71,9 @@ read_mouse:
         rts
 
 clamp_mouse:
-        cmpi.w  #2,d2
+        cmpi.w  #2*2,d2
         bge.s   .upper
-        moveq   #2,d2
+        moveq   #2*2,d2
 .upper:
         cmp.w   d3,d2
         ble.s   .ok
@@ -287,7 +293,14 @@ paint_yard:
         moveq   #8,d0
         moveq   #14,d1
         bsr     copy_block
-
+        moveq   #0,d0
+        move.b  hover_tool,d0
+        beq.s   .goals
+        lea     inventory-2,a0
+        move.b  (a0,d0.w),d0
+        lea     planes+142*40+34,a1
+        bsr     draw_digit
+.goals:
         moveq   #0,d0
         move.b  plastic_total,d0
         lea     planes+21*40+10,a1
@@ -339,7 +352,7 @@ draw_edge:
         dbra    d1,.plane
         rts
 
-; Draw selection rules and remaining stock in each palette slot.
+; Mark the selected icon.
 paint_palette:
         lea     planes+TOOL_Y*40+TOOL_X/8,a4
         moveq   #2,d7
@@ -362,11 +375,6 @@ paint_palette:
         dbra    d2,.byte
         lea     PLANE_BYTES(a2),a2
         dbra    d1,.plane
-        moveq   #0,d0
-        lea     inventory-2,a0
-        move.b  (a0,d7.w),d0
-        lea     2*40+2(a4),a1
-        bsr     draw_digit
         lea     TOOL_WIDTH/8(a4),a4
         addq.w  #1,d7
         cmpi.w  #TOOL_COUNT+2,d7
@@ -539,11 +547,15 @@ hover_tool:
 items:
         dcb.b   CELL_COUNT,0
 mouse_x:
-        dc.w    YARD_X+32
+        dc.w    CURSOR_X
 mouse_y:
-        dc.w    TOOL_Y-6
+        dc.w    CURSOR_Y
 old_mouse:
         dc.w    0
+mouse_x_half:
+        dc.w    CURSOR_X*2
+mouse_y_half:
+        dc.w    CURSOR_Y*2
 button_down:
         dc.b    1
 timer:

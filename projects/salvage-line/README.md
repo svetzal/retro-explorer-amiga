@@ -44,8 +44,8 @@ uv run python scripts/amiga.py run projects/salvage-line
 ```
 
 The tutorial supplies one gatherer, six straight belts, one sorter, one
-bend and one bin for each material. The number beside each icon shows how
-many are left. Move the pointer over an icon to see what the part does.
+bend and one bin for each material. Move the pointer over an icon to see
+what the part does and how many are left in stock.
 
 Click an icon in the build palette. Click its matching pad to place one
 part. The part stays selected so you can place more of the same type.

@@ -163,8 +163,8 @@ MESSAGES = (
     "THIS PAD NEEDS A STEEL BIN",
     "GATHERER / COLLECTS SCRAP",
     "BELT / MOVES ITEMS EAST",
-    "SORTER / SPLITS PLASTIC AND STEEL",
-    "BEND / TURNS ITEMS FROM SOUTH TO EAST",
+    "SORTER / SORTS PLASTIC AND STEEL",
+    "BEND / SOUTH TO EAST",
     "PLASTIC BIN / STORES PLASTIC",
     "STEEL BIN / STORES STEEL",
 )
@@ -311,7 +311,7 @@ def draw_palette(draw: ImageDraw.ImageDraw) -> None:
         x = TOOL_X + slot * TOOL_WIDTH
         draw.rectangle((x, TOOL_Y, x + TOOL_WIDTH - 1, TOOL_Y + TOOL_HEIGHT - 1), fill=1, outline=2)
         for dy, row in enumerate(rows, start=2):
-            for dx, pixel in enumerate(row, start=2):
+            for dx, pixel in enumerate(row, start=6):
                 if pixel != ".":
                     draw.point((x + dx, TOOL_Y + dy), int(pixel, 16))
 
@@ -349,7 +349,14 @@ def pack_art() -> None:
         image, d = canvas((256, 14))
         colour = 8 if index < 6 else 13
         d.rectangle((0, 0, 255, 13), outline=7)
-        draw_text(image, (5, 4), message, colour)
+        if index < 6:
+            draw_text(image, (5, 4), message, colour)
+        else:
+            label, _ = canvas((198, 12))
+            draw_text(label, (4, 3), message, colour)
+            image.paste(label, (1, 1))
+            d.line((199, 2, 199, 11), fill=7)
+            draw_text(image, (205, 4), "STOCK", 14)
         messages.append(encode(image))
     digits = []
     for digit in range(7):
