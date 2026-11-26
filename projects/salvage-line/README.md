@@ -6,7 +6,7 @@ humans. Beyond the fence, an alien species threatens what remains of
 humanity.
 
 The owner asked for the first graphics and interface for a cyberpunk
-automation game. The first screen shows one production line.
+automation game. The art study shows one production line.
 
 The owner wants more materials and a progression from small robots to
 androids. The [production design](production.md) describes that progression.
@@ -28,21 +28,25 @@ Use machine silhouettes and resource shapes to make each item easy to
 identify. Use arrows for belt direction. Pair status colours with text.
 The quantities and machine states are sample values for the screen study.
 
-After you edit the Amiga screen art, run this command to pack the bitmap.
+After you edit the tutorial art code, run this command to pack the tiles.
 
 ```sh
 uv run python projects/salvage-line/pack_art.py
 ```
 
-## Run the screen
-
-Run this command from the starter folder.
+## Play the tutorial
 
 ```sh
 uv run python scripts/amiga.py run projects/salvage-line
 ```
 
-Close the emulator window to stop. The screen is static.
+The tutorial supplies the parts. Move the mouse to move the tile cursor.
+Left-click an outlined pad to place its piece. The build order shows which
+piece to place next. Start at the junk pile and connect the sorter.
+
+The sorter's east port sends plastic to the upper bin. Its south port sends
+steel through the bend to the lower bin. Deliver three items to each bin.
+Close Amiberry to quit.
 
 ## Contract
 
@@ -51,24 +55,26 @@ Close the emulator window to stop. The screen is static.
 - Chipset: OCS (starter default).
 - CPU: 68000 at the stock NTSC clock (starter default).
 - Memory: 512 KiB chip RAM, 512 KiB slow RAM, and no fast RAM (starter default).
-- Video: NTSC (starter default). Screen art uses 320 × 200 pixels and up to
-  32 colours (agent choice).
+- Video: NTSC (starter default). The yard uses a 320 × 200 display.
 - Firmware: Kickstart 1.3, `local/roms/kick13.rom` (starter default).
-- Controls: none in this screen study (agent choice).
-- Loader: OFS boot disk. Its startup sequence runs the screen program
+- Controls: mouse in port 1 with the left button (agent choice).
+- Loader: OFS boot disk. Its startup sequence runs the tutorial
   (starter default).
-- Checkpoint: 1, after display setup (agent choice).
+- Checkpoint: 1, after the first frame, or after the test ticks in a
+  test build (agent choice).
 
-## Check the screen
+## Check the tutorial
 
 ```sh
 uv run python scripts/amiga.py check projects/salvage-line
-uv run python scripts/amiga.py check projects/salvage-line --variant planes-off
+uv run python scripts/amiga.py check projects/salvage-line --variant complete-line
+uv run python scripts/amiga.py check projects/salvage-line --variant missing-bend
 ```
 
-The normal check looks at the display registers and samples of the bitmap
-in chip RAM. The control disables bitplane DMA. It must fail the register
-check even when the bitmap data is correct.
+The normal build starts with empty bins and no pieces on the pads. The test
+build places the pieces through the same placement routine and runs fixed
+production ticks. The missing-bend control leaves out one piece. It must
+fail the complete-line check. The test builds do not send mouse input.
 
 ## Display sources
 
@@ -80,9 +86,11 @@ describes the display window, Copper list and DMA. Read on 2026-11-26.
 - Chapter 2 describes how the [Copper reloads bitplane pointers][copper].
 - Chapter 7 gives the [DMA controls][dma]. Appendix B lists the
   [register addresses][registers].
+- Chapter 8 describes the [mouse counters and left button][mouse].
 
 [playfield]: https://web.archive.org/web/20260218121126/https://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node0077.html
 [display]: https://web.archive.org/web/20250805080752/https://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node02CC.html
 [copper]: https://web.archive.org/web/20260114012113/https://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node0053.html
 [dma]: https://web.archive.org/web/20260716164723/http://www.amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node0170.html
 [registers]: https://web.archive.org/web/20261005181048/http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node0060.html
+[mouse]: https://bastya.net/AmigaDevDocs/hard_8.html

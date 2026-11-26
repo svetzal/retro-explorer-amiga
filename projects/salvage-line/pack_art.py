@@ -1,26 +1,149 @@
-"""Pack the indexed screen art for the Amiga display."""
+"""Draw and pack the original tutorial tiles and interface."""
 
 from pathlib import Path
 from struct import pack
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 ART = Path(__file__).parent / "art"
+PALETTE = (
+    0x112,
+    0x223,
+    0x334,
+    0x445,
+    0x657,
+    0x869,
+    0xA87,
+    0xA64,
+    0xD86,
+    0xEA5,
+    0xEDA,
+    0x277,
+    0x5AA,
+    0x8DD,
+    0xBBD,
+    0xFFF,
+)
+FONT = ImageFont.load_default(size=10)
+TITLE = ImageFont.load_default(size=17)
+MESSAGES = (
+    "PLACE A GATHERER",
+    "PLACE A CONVEYOR",
+    "PLACE THE SORTER",
+    "PLACE THE BEND",
+    "PLACE THE PLASTIC BIN",
+    "PLACE THE STEEL BIN",
+    "LINE CONNECTED  /  COLLECT 3 IN EACH BIN",
+    "YARD ONLINE  /  BOTH BINS SUPPLIED",
+)
+
+
+def canvas(size: tuple[int, int], colour: int = 0) -> tuple[Image.Image, ImageDraw.ImageDraw]:
+    image = Image.new("P", size, colour)
+    draw = ImageDraw.Draw(image)
+    draw.fontmode = "1"
+    return image, draw
+
+
+def draw_building(d: ImageDraw.ImageDraw, kind: int) -> None:
+    rect = d.rectangle
+    line = d.line
+    if kind == 1:
+        d.polygon([(3, 26), (7, 13), (13, 6), (23, 9), (29, 23), (25, 27)], fill=7)
+        for x, y, w, h, colour in ((6, 16, 10, 8, 6), (15, 9, 8, 12, 4), (20, 18, 8, 7, 8)):
+            rect((x, y, x + w, y + h), fill=colour, outline=0)
+            line((x + 2, y + 2, x + w - 2, y + 2), fill=14)
+    elif kind == 2:
+        rect((4, 18, 26, 27), fill=3, outline=0)
+        d.ellipse((6, 20, 12, 26), fill=5)
+        d.ellipse((18, 20, 24, 26), fill=5)
+        rect((12, 10, 25, 20), fill=9, outline=0)
+        rect((16, 12, 22, 16), fill=11)
+        line([(14, 16), (10, 7), (5, 11)], fill=9, width=3)
+        line([(3, 12), (3, 16), (7, 16)], fill=14, width=2)
+    elif kind in (3, 5):
+        rect((0, 10, 31, 21), fill=4)
+        rect((0, 12, 31, 19), fill=2)
+        if kind == 5:
+            rect((0, 10, 14, 21), fill=1)
+            rect((10, 0, 21, 20), fill=4)
+            rect((12, 0, 19, 18), fill=2)
+            line((15, 3, 15, 14), fill=9, width=2)
+        for x in (18, 25) if kind == 5 else (4, 12, 20, 28):
+            line([(x - 2, 13), (x, 15), (x - 2, 17)], fill=9)
+    elif kind == 4:
+        rect((3, 7, 28, 26), fill=4, outline=0)
+        rect((7, 4, 24, 16), fill=5, outline=0)
+        rect((8, 19, 22, 24), fill=0)
+        for x in (9, 14, 19):
+            rect((x, 10, x + 2, 12), fill=9)
+        rect((25, 13, 31, 18), fill=12)
+        rect((13, 25, 18, 31), fill=14)
+    elif kind in (6, 7):
+        colour = 12 if kind == 6 else 14
+        rect((4, 7, 28, 26), fill=4, outline=0)
+        rect((6, 8, 26, 20), fill=colour)
+        rect((8, 10, 24, 18), fill=11 if kind == 6 else 3)
+        d.text((10, 18), "P" if kind == 6 else "S", font=FONT, fill=10)
+
+
+def yard_tile(kind: int, item: int) -> Image.Image:
+    image, d = canvas((32, 32), 1)
+    rect = d.rectangle
+    line = d.line
+    rect((0, 0, 31, 31), outline=2)
+    for x, y in ((3, 4), (28, 4), (3, 27), (28, 27)):
+        d.point((x, y), 3)
+    draw_building(d, kind % 8)
+    if kind >= 8:
+        pixels = np.asarray(image).copy()
+        pixels = np.choose(pixels, [1, 1, 2, 2, 3, 3, 3, 2, 3, 4, 5, 2, 3, 4, 4, 5])
+        image.putdata(pixels.ravel())
+        rect((1, 1, 30, 30), outline=4)
+    if item == 1:
+        d.polygon([(12, 16), (15, 11), (20, 13), (21, 18), (16, 20)], fill=8, outline=0)
+    elif item == 2:
+        rect((12, 13, 21, 18), fill=13, outline=0)
+        line((14, 15, 19, 15), fill=15)
+    elif item == 3:
+        d.polygon([(11, 18), (14, 12), (21, 12), (23, 18)], fill=14, outline=0)
+        line((14, 14, 20, 14), fill=15)
+    return image
+
+
+def backdrop() -> Image.Image:
+    image, d = canvas((320, 200))
+    d.text((32, 6), "SALVAGE LINE", font=TITLE, fill=10)
+    d.text((32, 28), "01  /  MATERIAL RECOVERY", font=FONT, fill=14)
+    d.text((169, 26), "PLASTIC", font=FONT, fill=13)
+    d.text((245, 26), "STEEL", font=FONT, fill=14)
+    d.line((32, 43, 287, 43), fill=5)
+    d.line((32, 148, 287, 148), fill=5)
+    d.text((32, 154), "BUILD ORDER", font=FONT, fill=14)
+    d.text((32, 188), "MOUSE  MOVE      LEFT CLICK  BUILD", font=FONT, fill=14)
+    return image
+
+
+def encode(image: Image.Image) -> bytes:
+    pixels = np.asarray(image).ravel()
+    return np.packbits((pixels >> np.arange(4)[:, None]) & 1, axis=1).tobytes()
 
 
 def pack_art() -> None:
-    pixels = np.asarray(Image.open(ART / "yard-ocs.png").convert("RGB"))
-    if pixels.shape != (200, 320, 3) or np.any(pixels % 17):
-        raise ValueError("Use a 320 by 200 PNG with RGB444 colours.")
-
-    colours, indices = np.unique(pixels.reshape(-1, 3), axis=0, return_inverse=True)
-    if len(colours) > 32:
-        raise ValueError("Use at most 32 colours.")
-    palette = [(int(r) << 8) | (int(g) << 4) | int(b) for r, g, b in colours // 17]
-    palette += [0] * (32 - len(palette))
-    planes = (indices >> np.arange(5)[:, None]) & 1
-    (ART / "yard-ocs.bin").write_bytes(pack(">32H", *palette) + np.packbits(planes).tobytes())
+    tiles = [encode(yard_tile(kind, item)) for kind in range(16) for item in range(4)]
+    messages = []
+    for index, message in enumerate(MESSAGES):
+        image, d = canvas((256, 16))
+        d.text((0, 1), message, font=FONT, fill=13 if index == 7 else 10)
+        messages.append(encode(image))
+    digits = []
+    for digit in range(4):
+        image, d = canvas((8, 12))
+        d.text((0, -1), str(digit), font=FONT, fill=15)
+        digits.append(encode(image))
+    data = pack(">16H", *PALETTE) + encode(backdrop()) + b"".join(tiles + messages + digits)
+    (ART / "tutorial.bin").write_bytes(data)
 
 
 if __name__ == "__main__":

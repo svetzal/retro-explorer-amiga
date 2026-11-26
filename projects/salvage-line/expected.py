@@ -1,26 +1,12 @@
-"""Check the title and yard pixels against the source PNG."""
-
-from pathlib import Path
-
-from PIL import Image
-
-ART = Path(__file__).parent / "art" / "yard-ocs.png"
+"""Expected placement and deliveries for the tutorial checkpoints."""
 
 
-def expected_memory() -> dict[str, bytes]:
-    image = Image.open(ART).convert("RGB")
-    palette = {colour: index for index, colour in enumerate(sorted(set(image.getdata())))}
-
-    def sample(x: int, y: int, plane: int) -> bytes:
-        return bytes(
-            sum(
-                (palette[image.getpixel((x + column + bit, y))] >> plane & 1) << (7 - bit)
-                for bit in range(8)
-            )
-            for column in range(0, 64, 8)
-        )
-
-    return {"title": sample(64, 1, 1), "sorter": sample(168, 104, 2)}
+def expected_memory(variant: str | None = None) -> dict[str, bytes]:
+    built = variant in ("complete-line", "missing-bend")
+    pads = [0] * 8 + [1, 2, 3, 3, 4, 3, 3, 6] + [0, 0, 0, 0, 5, 3, 3, 7]
+    if not built:
+        pads = [0] * 8 + [1] + [0] * 15
+    return {"yard": bytes(pads), "bins": bytes([3, 3] if built else [0, 0])}
 
 
 def expected_registers() -> dict[str, str]:

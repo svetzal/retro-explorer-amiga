@@ -1,7 +1,7 @@
-; Salvage Line: hold the first production yard screen.
+; Salvage Line: display setup and tutorial loop.
 ; Amiga Hardware Reference Manual, 3rd ed., ch. 2, ch. 3, ch. 7 and app. B.
 ; Ch. 3 basic NTSC playfield: 320 pixels / 8 = 40 bytes per row per plane.
-; 200 rows * 40 bytes = 8000 bytes per plane. Five planes give 32 colours.
+; 200 rows * 40 bytes = 8000 bytes per plane. Four planes give 16 colours.
 
 CUSTOM   equ $dff000
 VHPOSR   equ $006
@@ -19,7 +19,7 @@ BPL1MOD  equ $108
 BPL2MOD  equ $10a
 BPL1PTH  equ $0e0
 COLOR00  equ $180
-PLANES   equ 5
+PLANES   equ 4
 PLANE_BYTES equ 8000
 
 Forbid   equ -132
@@ -30,6 +30,11 @@ start:
         move.l  4.w,a6
         jsr     Forbid(a6)
         lea     CUSTOM,a5
+        bsr     init_tutorial
+    ifd TEST_LINE
+        bsr     test_line
+    endif
+        bsr     paint_yard
 
         lea     planes,a1
         lea     copper_ptrs,a2
@@ -51,7 +56,7 @@ start:
         lea     palette,a1
         lea     copper_colours,a2
         move.w  #COLOR00,d1
-        moveq   #31,d2
+        moveq   #15,d2
 .colour:
         move.w  d1,(a2)+
         move.w  (a1)+,(a2)+
@@ -68,40 +73,66 @@ start:
     endif
         move.w  d0,COPJMP1(a5)
 
-        ; Wait for a full frame after the list starts. VHPOSR bits 15–8
-        ; hold the low eight bits of the vertical beam position.
-        bsr.s   wait_after_display
-.wait_wrap:
-        cmpi.w  #$f400,VHPOSR(a5)
-        bcc.s   .wait_wrap
-        bsr.s   wait_after_display
-
-        ; Report checkpoint 1 after the frame. The check reads the bitmap.
-        lea     planes,a0
+        ; Let one full frame display before publishing the checkpoint.
+        bsr     next_frame
+        bsr     next_frame
+        lea     game_state,a0
         move.l  #1,CHECK+4.w
         move.l  a0,CHECK+8.w
         move.l  #"CHKP",CHECK.w
+    ifd TEST_LINE
 .hold:
         bra.s   .hold
+    else
+.frame:
+        bsr     next_frame
+        bsr     read_mouse
+        addq.b  #1,timer
+        cmpi.b  #16,timer
+        bcs.s   .draw
+        clr.b   timer
+        bsr     advance_line
+        st      redraw
+.draw:
+        tst.b   redraw
+        beq.s   .frame
+        clr.b   redraw
+        bsr     paint_yard
+        bra.s   .frame
+    endif
 
-wait_after_display:
+; VHPOSR bits 15–8 hold the low eight bits of the vertical position.
+next_frame:
         cmpi.w  #$f400,VHPOSR(a5)
-        bcs.s   wait_after_display
+        bcc.s   next_frame
+.wait_end:
+        cmpi.w  #$f400,VHPOSR(a5)
+        bcs.s   .wait_end
         rts
+
+        include "tutorial.s"
 
         section display,DATA_C
 copper:
         dc.w    DIWSTRT,$2c81,DIWSTOP,$f4c1
         dc.w    DDFSTRT,$0038,DDFSTOP,$00d0
-        dc.w    BPLCON0,$5200,BPLCON1,0,BPLCON2,0
+        dc.w    BPLCON0,$4200,BPLCON1,0,BPLCON2,0
         dc.w    BPL1MOD,0,BPL2MOD,0
 copper_ptrs:
         dcb.w   PLANES*4,0
 copper_colours:
-        dcb.w   32*2,0
+        dcb.w   16*2,0
         dc.w    $ffff,$fffe
 
 palette:
-        incbin  "art/yard-ocs.bin",0,64
+        incbin  "art/tutorial.bin",0,32
 planes:
-        incbin  "art/yard-ocs.bin",64,PLANES*PLANE_BYTES
+        incbin  "art/tutorial.bin",32,PLANES*PLANE_BYTES
+
+        section tile_data,DATA
+tiles:
+        incbin  "art/tutorial.bin",32032,32768
+messages:
+        incbin  "art/tutorial.bin",64800,16384
+digits:
+        incbin  "art/tutorial.bin",81184,192
