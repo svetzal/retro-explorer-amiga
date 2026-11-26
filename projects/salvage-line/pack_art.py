@@ -8,6 +8,8 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 ART = Path(__file__).parent / "art"
+TOOL_X, TOOL_Y = 16, 161
+TOOL_WIDTH, TOOL_HEIGHT = 24, 16
 PALETTE = (
     0x112,
     0x223,
@@ -65,6 +67,93 @@ GLYPHS = {
     " ": (0,) * 7,
 }
 GLYPH_WIDTHS = {" ": 3, "1": 5}
+# Palette icons use the game colours at their native size. Dots are transparent.
+PALETTE_ICONS = (
+    (  # Gatherer
+        "............",
+        "...99.......",
+        "..9..9......",
+        ".9....9.....",
+        ".9...9999...",
+        "a9...9bb89..",
+        "aa...98889..",
+        "....999999..",
+        "..444444444.",
+        "..464464464.",
+        "...4444444..",
+        "............",
+    ),
+    (  # Belt
+        "............",
+        "............",
+        "............",
+        "............",
+        "444444444444",
+        "249224922492",
+        "229229229229",
+        "249224922492",
+        "444444444444",
+        "............",
+        "............",
+        "............",
+    ),
+    (  # Sorter
+        "............",
+        "..444444....",
+        "..566665....",
+        "..589895....",
+        "44444444....",
+        "64222224ccc.",
+        "44222224ccc.",
+        "..444444....",
+        "....ee......",
+        "....ee......",
+        "............",
+        "............",
+    ),
+    (  # Belt bend
+        "44444.......",
+        "42924.......",
+        "42924.......",
+        "49294.......",
+        "422244444444",
+        "422224922492",
+        "422222922229",
+        "422224922492",
+        "444444444444",
+        "............",
+        "............",
+        "............",
+    ),
+    (  # Plastic bin
+        "............",
+        "............",
+        ".cccccccccc.",
+        ".cbbbbbbbbc.",
+        ".cbbdbbdbbc.",
+        ".cbbdbbdbbc.",
+        ".cccccccccc.",
+        "..44444444..",
+        "..46666664..",
+        "..44444444..",
+        "..44....44..",
+        "............",
+    ),
+    (  # Steel bin
+        "............",
+        "............",
+        ".eeeeeeeeee.",
+        ".e22222222e.",
+        ".e22e6e622e.",
+        ".e226e6e22e.",
+        ".eeeeeeeeee.",
+        "..44444444..",
+        "..46666664..",
+        "..44444444..",
+        "..44....44..",
+        "............",
+    ),
+)
 MESSAGES = (
     "THIS PAD NEEDS A GATHERER",
     "THIS PAD NEEDS A BELT",
@@ -213,13 +302,18 @@ def backdrop() -> Image.Image:
     draw_text(image, (88, 24), "/3", 14)
     draw_text(image, (222, 24), "STEEL", 14)
     draw_text(image, (280, 24), "/3", 14)
-    for slot in range(6):
-        x = 16 + slot * 48
-        d.rectangle((x, 161, x + 47, 184), fill=1, outline=2)
-        icon, icon_draw = canvas((32, 32), 1)
-        draw_building(icon_draw, slot + 2)
-        image.paste(finish_tile(icon, slot + 2), (x + 6, 161))
+    draw_palette(d)
     return image
+
+
+def draw_palette(draw: ImageDraw.ImageDraw) -> None:
+    for slot, rows in enumerate(PALETTE_ICONS):
+        x = TOOL_X + slot * TOOL_WIDTH
+        draw.rectangle((x, TOOL_Y, x + TOOL_WIDTH - 1, TOOL_Y + TOOL_HEIGHT - 1), fill=1, outline=2)
+        for dy, row in enumerate(rows, start=2):
+            for dx, pixel in enumerate(row, start=2):
+                if pixel != ".":
+                    draw.point((x + dx, TOOL_Y + dy), int(pixel, 16))
 
 
 def draw_field(image: Image.Image) -> None:

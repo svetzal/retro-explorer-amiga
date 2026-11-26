@@ -16,8 +16,8 @@ YARD_X      equ 64
 YARD_Y      equ 62
 TOOL_X      equ 16
 TOOL_Y      equ 161
-TOOL_HEIGHT equ 24
-TOOL_WIDTH  equ 48
+TOOL_HEIGHT equ 16
+TOOL_WIDTH  equ 24
 TOOL_COUNT  equ 6
 MESSAGE_BYTES equ PLANES*14*32
 TILE_COUNT  equ TOOL_COUNT*5
@@ -365,7 +365,7 @@ paint_palette:
         moveq   #0,d0
         lea     inventory-2,a0
         move.b  (a0,d7.w),d0
-        lea     6*40+4(a4),a1
+        lea     2*40+2(a4),a1
         bsr     draw_digit
         lea     TOOL_WIDTH/8(a4),a4
         addq.w  #1,d7
@@ -447,8 +447,8 @@ copy_block:
 ; Check only. Select each tool and click its pad via the screen handler.
 test_line:
     ifd HOVER_TOOL
-        move.w  #TOOL_X+TOOL_WIDTH*2+19,mouse_x
-        move.w  #TOOL_Y+11,mouse_y
+        move.w  #TOOL_X+TOOL_WIDTH*2+8,mouse_x
+        move.w  #TOOL_Y+8,mouse_y
         bra     update_hover
     else
         move.w  #TOOL_X+TOOL_WIDTH,d0    ; select the straight belt
