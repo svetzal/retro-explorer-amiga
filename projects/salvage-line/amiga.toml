@@ -18,7 +18,11 @@ fast_kib = 0
 [check]
 checkpoint = 1
 seconds = 30
-memory = { yard = { at = "data", size = 24 }, bins = { at = "data", offset = 24, size = 2 } }
+
+[check.memory]
+yard = { at = "data", size = 24 }
+bins = { at = "data", offset = 24, size = 2 }
+palette = { at = "data", offset = 27, size = 2 }
 
 [variants.complete-line]
 defines = ["TEST_LINE"]
@@ -26,6 +30,9 @@ defines = ["TEST_LINE"]
 [variants.missing-bend]
 defines = ["TEST_LINE", "MISSING_BEND"]
 control = true
+
+[variants.wrong-tool]
+defines = ["TEST_LINE", "WRONG_TOOL"]
 
 [variants.planes-off]
 defines = ["PLANES_OFF"]

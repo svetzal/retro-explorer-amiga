@@ -27,15 +27,22 @@ PALETTE = (
 )
 FONT = ImageFont.load_default(size=10)
 TITLE = ImageFont.load_default(size=17)
+TOOL_NAMES = ("Gatherer", "Belt", "Sorter", "Bend", "Plastic bin", "Steel bin")
 MESSAGES = (
-    "PLACE A GATHERER",
-    "PLACE A CONVEYOR",
-    "PLACE THE SORTER",
-    "PLACE THE BEND",
-    "PLACE THE PLASTIC BIN",
-    "PLACE THE STEEL BIN",
-    "LINE CONNECTED  /  COLLECT 3 IN EACH BIN",
-    "YARD ONLINE  /  BOTH BINS SUPPLIED",
+    "NEXT: GATHERER",
+    "NEXT: BELT",
+    "NEXT: SORTER",
+    "NEXT: BEND",
+    "NEXT: PLASTIC BIN",
+    "NEXT: STEEL BIN",
+    "LINE CONNECTED / COLLECTING",
+    "YARD ONLINE / BOTH BINS SUPPLIED",
+    "THIS PAD NEEDS A GATHERER",
+    "THIS PAD NEEDS A BELT",
+    "THIS PAD NEEDS A SORTER",
+    "THIS PAD NEEDS A BEND",
+    "THIS PAD NEEDS A PLASTIC BIN",
+    "THIS PAD NEEDS A STEEL BIN",
 )
 
 
@@ -114,14 +121,26 @@ def yard_tile(kind: int, item: int) -> Image.Image:
 
 def backdrop() -> Image.Image:
     image, d = canvas((320, 200))
-    d.text((32, 6), "SALVAGE LINE", font=TITLE, fill=10)
-    d.text((32, 28), "01  /  MATERIAL RECOVERY", font=FONT, fill=14)
-    d.text((169, 26), "PLASTIC", font=FONT, fill=13)
-    d.text((245, 26), "STEEL", font=FONT, fill=14)
-    d.line((32, 43, 287, 43), fill=5)
-    d.line((32, 148, 287, 148), fill=5)
-    d.text((32, 154), "BUILD ORDER", font=FONT, fill=14)
-    d.text((32, 188), "MOUSE  MOVE      LEFT CLICK  BUILD", font=FONT, fill=14)
+    d.text((16, 5), "SALVAGE LINE", font=TITLE, fill=10)
+    d.text((165, 11), "PLASTIC", font=FONT, fill=13)
+    d.text((224, 11), "/3", font=FONT, fill=14)
+    d.text((241, 11), "STEEL", font=FONT, fill=14)
+    d.text((288, 11), "/3", font=FONT, fill=14)
+    d.line((16, 30, 303, 30), fill=5)
+    d.text((16, 33), "MATERIAL RECOVERY", font=FONT, fill=14)
+    d.text((224, 33), "BUILD PALETTE", font=FONT, fill=14)
+    d.line((215, 46, 215, 165), fill=4)
+    for slot, name in enumerate(TOOL_NAMES):
+        y = 46 + slot * 20
+        d.rectangle((224, y, 303, y + 19), fill=1, outline=2)
+        icon, icon_draw = canvas((32, 32), 1)
+        draw_building(icon_draw, slot + 2)
+        image.paste(icon.resize((16, 16), Image.Resampling.NEAREST), (228, y + 2))
+        if slot == 1:
+            d.line(((234, y + 8), (237, y + 10), (234, y + 12)), fill=9)
+        d.text((249, y + 3), name, font=FONT, fill=14)
+    d.line((16, 170, 303, 170), fill=4)
+    d.text((16, 176), "CLICK A TOOL, THEN CLICK ITS PAD", font=FONT, fill=14)
     return image
 
 
@@ -131,11 +150,16 @@ def encode(image: Image.Image) -> bytes:
 
 
 def pack_art() -> None:
-    tiles = [encode(yard_tile(kind, item)) for kind in range(16) for item in range(4)]
+    tiles = [
+        encode(yard_tile(kind, item).resize((24, 24), Image.Resampling.NEAREST))
+        for kind in range(16)
+        for item in range(4)
+    ]
     messages = []
     for index, message in enumerate(MESSAGES):
-        image, d = canvas((256, 16))
-        d.text((0, 1), message, font=FONT, fill=13 if index == 7 else 10)
+        image, d = canvas((192, 16))
+        colour = 8 if index >= 8 else (13 if index == 7 else 10)
+        d.text((0, 1), message, font=FONT, fill=colour)
         messages.append(encode(image))
     digits = []
     for digit in range(4):

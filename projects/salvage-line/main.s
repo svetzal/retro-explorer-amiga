@@ -35,6 +35,7 @@ start:
         bsr     test_line
     endif
         bsr     paint_yard
+        bsr     draw_pointer
 
         lea     planes,a1
         lea     copper_ptrs,a2
@@ -86,6 +87,7 @@ start:
     else
 .frame:
         bsr     next_frame
+        bsr     draw_pointer
         bsr     read_mouse
         addq.b  #1,timer
         cmpi.b  #16,timer
@@ -95,9 +97,11 @@ start:
         st      redraw
 .draw:
         tst.b   redraw
-        beq.s   .frame
+        beq.s   .pointer
         clr.b   redraw
         bsr     paint_yard
+.pointer:
+        bsr     draw_pointer
         bra.s   .frame
     endif
 
@@ -125,14 +129,17 @@ copper_colours:
         dc.w    $ffff,$fffe
 
 palette:
-        incbin  "art/tutorial.bin",0,32
+        incbin  "art/tutorial.bin",0,16*2
 planes:
         incbin  "art/tutorial.bin",32,PLANES*PLANE_BYTES
 
         section tile_data,DATA
+TILE_OFFSET equ 16*2+PLANES*PLANE_BYTES
+MESSAGE_OFFSET equ TILE_OFFSET+16*4*TILE_BYTES
+DIGIT_OFFSET equ MESSAGE_OFFSET+14*MESSAGE_BYTES
 tiles:
-        incbin  "art/tutorial.bin",32032,32768
+        incbin  "art/tutorial.bin",TILE_OFFSET,16*4*TILE_BYTES
 messages:
-        incbin  "art/tutorial.bin",64800,16384
+        incbin  "art/tutorial.bin",MESSAGE_OFFSET,14*MESSAGE_BYTES
 digits:
-        incbin  "art/tutorial.bin",81184,192
+        incbin  "art/tutorial.bin",DIGIT_OFFSET,4*PLANES*12

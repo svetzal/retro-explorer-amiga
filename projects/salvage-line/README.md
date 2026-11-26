@@ -11,6 +11,8 @@ automation game. The art study shows one production line.
 The owner wants more materials and a progression from small robots to
 androids. The [production design](production.md) describes that progression.
 
+The owner wants a building palette and a tighter view of the yard.
+
 ## Open the graphics
 
 - [Yard concept](art/yard-concept.png) shows the stockpile and production line.
@@ -40,9 +42,10 @@ uv run python projects/salvage-line/pack_art.py
 uv run python scripts/amiga.py run projects/salvage-line
 ```
 
-The tutorial supplies the parts. Move the mouse to move the tile cursor.
-Left-click an outlined pad to place its piece. The build order shows which
-piece to place next. Start at the junk pile and connect the sorter.
+The tutorial supplies the parts. Click a tool in the build palette. Click
+its matching pad on the map to place it. The tool stays selected so you can
+place more of the same piece. The status line names the next piece, and a
+teal outline marks its pad. Start at the junk pile and connect the sorter.
 
 The sorter's east port sends plastic to the upper bin. Its south port sends
 steel through the bend to the lower bin. Deliver three items to each bin.
@@ -55,7 +58,8 @@ Close Amiberry to quit.
 - Chipset: OCS (starter default).
 - CPU: 68000 at the stock NTSC clock (starter default).
 - Memory: 512 KiB chip RAM, 512 KiB slow RAM, and no fast RAM (starter default).
-- Video: NTSC (starter default). The yard uses a 320 × 200 display.
+- Video: NTSC (starter default). The yard uses a 320 × 200 display
+  with 24-pixel tiles at a fixed scale (agent choice).
 - Firmware: Kickstart 1.3, `local/roms/kick13.rom` (starter default).
 - Controls: mouse in port 1 with the left button (agent choice).
 - Loader: OFS boot disk. Its startup sequence runs the tutorial
@@ -68,12 +72,16 @@ Close Amiberry to quit.
 ```sh
 uv run python scripts/amiga.py check projects/salvage-line
 uv run python scripts/amiga.py check projects/salvage-line --variant complete-line
+uv run python scripts/amiga.py check projects/salvage-line --variant wrong-tool
 uv run python scripts/amiga.py check projects/salvage-line --variant missing-bend
 ```
 
-The normal build starts with empty bins and no pieces on the pads. The test
-build places the pieces through the same placement routine and runs fixed
-production ticks. The missing-bend control leaves out one piece. It must
+The normal build starts with empty bins and no pieces on the pads.
+The complete-line test selects tools and places pieces through the same
+click handler as the game. It then runs a fixed number of production ticks.
+
+The wrong-tool test selects a belt and clicks the gatherer pad. The pad
+must stay empty. The missing-bend control leaves out one piece. It must
 fail the complete-line check. The test builds do not send mouse input.
 
 ## Display sources

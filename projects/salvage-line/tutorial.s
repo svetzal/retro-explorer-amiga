@@ -10,12 +10,22 @@ GOAL        equ 3
 SCRAP       equ 1
 PLASTIC     equ 2
 STEEL       equ 3
+TILE_SIZE   equ 24
+TILE_BYTES  equ PLANES*TILE_SIZE*(TILE_SIZE/8)
+YARD_X      equ 16
+YARD_Y      equ 46
+TOOL_X      equ 224
+TOOL_Y      equ 46
+TOOL_HEIGHT equ 20
+TOOL_WIDTH  equ 80
+TOOL_COUNT  equ 6
+MESSAGE_BYTES equ PLANES*16*24
 
 init_tutorial:
         move.w  JOY0DAT(a5),old_mouse
         rts
 
-; Mouse counters wrap as bytes. Each signed delta is added to a yard coordinate.
+; Mouse counters wrap as bytes. Add each signed delta to a screen coordinate.
 read_mouse:
         move.w  JOY0DAT(a5),d0
         move.w  old_mouse,d1
@@ -24,28 +34,18 @@ read_mouse:
         sub.b   d1,d2
         ext.w   d2
         add.w   mouse_x,d2
-        move.w  #255,d3
+        move.w  #317,d3
         bsr.s   clamp_mouse
         move.w  d2,mouse_x
-        lsr.w   #5,d2
-        move.w  d2,d4
         lsr.w   #8,d0
         lsr.w   #8,d1
         move.w  d0,d2
         sub.b   d1,d2
         ext.w   d2
         add.w   mouse_y,d2
-        moveq   #95,d3
+        move.w  #197,d3
         bsr.s   clamp_mouse
         move.w  d2,mouse_y
-        lsr.w   #5,d2
-        lsl.w   #3,d2
-        add.w   d2,d4
-        cmp.b   cursor,d4
-        beq.s   .button
-        move.b  d4,cursor
-        st      redraw
-.button:
         btst    #6,CIAAPRA
         beq.s   .pressed
         clr.b   button_down
@@ -54,15 +54,16 @@ read_mouse:
         tst.b   button_down
         bne.s   .done
         st      button_down
-        move.w  d4,d0
-        bsr.s   place_piece
+        move.w  mouse_x,d0
+        move.w  mouse_y,d1
+        bsr.s   click_screen
 .done:
         rts
 
 clamp_mouse:
-        tst.w   d2
-        bpl.s   .upper
-        moveq   #0,d2
+        cmpi.w  #2,d2
+        bge.s   .upper
+        moveq   #2,d2
 .upper:
         cmp.w   d3,d2
         ble.s   .ok
@@ -70,7 +71,39 @@ clamp_mouse:
 .ok:
         rts
 
-; d0 is the cursor cell. An open pad supplies the building type.
+; d0 and d1 are the click coordinates. The palette stores the selected tool.
+click_screen:
+        andi.l  #$ffff,d0
+        andi.l  #$ffff,d1
+        cmpi.w  #TOOL_X,d0
+        bcs.s   .yard
+        cmpi.w  #TOOL_X+TOOL_WIDTH,d0
+        bcc.s   .done
+        subi.w  #TOOL_Y,d1
+        cmpi.w  #TOOL_COUNT*TOOL_HEIGHT,d1
+        bcc.s   .done
+        divu.w  #TOOL_HEIGHT,d1
+        addq.b  #2,d1
+        move.b  d1,active_tool
+        clr.b   placement_error
+        st      redraw
+        rts
+.yard:
+        subi.w  #YARD_X,d0
+        cmpi.w  #8*TILE_SIZE,d0
+        bcc.s   .done
+        subi.w  #YARD_Y,d1
+        cmpi.w  #3*TILE_SIZE,d1
+        bcc.s   .done
+        divu.w  #TILE_SIZE,d0
+        divu.w  #TILE_SIZE,d1
+        lsl.w   #3,d1
+        add.w   d1,d0
+        bra.s   place_piece
+.done:
+        rts
+
+; d0 is a yard cell. A pad accepts its matching tool once.
 place_piece:
         lea     blueprint,a0
         lea     buildings,a1
@@ -79,9 +112,16 @@ place_piece:
         bcs.s   .done
         tst.b   (a1,d0.w)
         bne.s   .done
+        cmp.b   active_tool,d1
+        bne.s   .wrong_tool
         move.b  d1,(a1,d0.w)
+        clr.b   placement_error
         st      redraw
 .done:
+        rts
+.wrong_tool:
+        move.b  d1,placement_error
+        st      redraw
         rts
 
 ; Process destinations before sources. Each new packet moves once per tick.
@@ -149,7 +189,7 @@ advance_line:
 .done:
         rts
 
-; Draw tile images, the target, the cursor and the live status fields.
+; Draw the yard, the recommended pad, the palette selection and the status.
 paint_yard:
         lea     buildings,a3
         lea     items,a4
@@ -165,15 +205,12 @@ paint_yard:
 .style:
         lsl.w   #2,d0
         add.b   (a4,d7.w),d0
-        lsl.l   #8,d0
-        add.l   d0,d0
+        mulu.w  #TILE_BYTES,d0
         lea     tiles,a0
         adda.l  d0,a0
         move.w  d7,d0
         bsr     cell_address
-        moveq   #1,d0
-        moveq   #32,d1
-        bsr     copy_block
+        bsr     copy_tile
         addq.w  #1,d7
         cmpi.w  #CELL_COUNT,d7
         bcs.s   .cell
@@ -191,60 +228,141 @@ paint_yard:
         bsr     cell_address
         lea     target_colour,a0
         bsr     draw_edge
-        bra.s   .cursor
+        bra.s   .status
 .all_placed:
         moveq   #6,d6
         cmpi.b  #GOAL,plastic_total
-        bne.s   .cursor
+        bne.s   .status
         cmpi.b  #GOAL,steel_total
-        bne.s   .cursor
+        bne.s   .status
         addq.w  #1,d6
-.cursor:
+.status:
         moveq   #0,d0
-        move.b  cursor,d0
-        bsr     cell_address
-        lea     cursor_colour,a0
-        bsr     draw_edge
-
-        lsl.l   #8,d6
-        lsl.l   #3,d6
+        move.b  placement_error,d0
+        beq.s   .message
+        move.w  d0,d6
+        addq.w  #6,d6
+.message:
+        bsr     paint_palette
+        mulu.w  #MESSAGE_BYTES,d6
         lea     messages,a0
         adda.l  d6,a0
-        lea     planes+169*40+4,a1
-        moveq   #8,d0
+        lea     planes+137*40+2,a1
+        moveq   #6,d0
         moveq   #16,d1
         bsr     copy_block
 
         moveq   #0,d0
         move.b  plastic_total,d0
-        lea     planes+24*40+27,a1
-        bsr.s   draw_digit
+        lea     planes+11*40+27,a1
+        bsr     draw_digit
         moveq   #0,d0
         move.b  steel_total,d0
-        lea     planes+24*40+35,a1
-        bra.s   draw_digit
+        lea     planes+11*40+35,a1
+        bra     draw_digit
 
-; Locate the top left longword of cell d0 in plane 0.
+; Locate the top left byte of cell d0 in plane 0.
 cell_address:
         move.w  d0,d1
         andi.w  #7,d1
-        lsl.w   #2,d1
+        mulu.w  #TILE_SIZE/8,d1
         lsr.w   #3,d0
-        mulu.w  #32*40,d0
+        mulu.w  #TILE_SIZE*40,d0
         add.w   d1,d0
-        lea     planes+48*40,a1
+        lea     planes+YARD_Y*40+YARD_X/8,a1
         adda.w  d0,a1
         rts
 
-; Draw thin top and bottom edges using one longword per plane.
+; Odd tile columns start on odd byte addresses.
+copy_tile:
+        moveq   #PLANES-1,d4
+.plane:
+        move.l  a1,a2
+        moveq   #TILE_SIZE-1,d3
+.row:
+        move.b  (a0)+,(a2)
+        move.b  (a0)+,1(a2)
+        move.b  (a0)+,2(a2)
+        lea     40(a2),a2
+        dbra    d3,.row
+        lea     PLANE_BYTES(a1),a1
+        dbra    d4,.plane
+        rts
+
 draw_edge:
         moveq   #PLANES-1,d1
 .plane:
-        move.l  (a0)+,d0
-        move.l  d0,(a1)
-        move.l  d0,31*40(a1)
+        move.b  (a0)+,d0
+        move.b  d0,(a1)
+        move.b  d0,1(a1)
+        move.b  d0,2(a1)
+        move.b  d0,(TILE_SIZE-1)*40(a1)
+        move.b  d0,(TILE_SIZE-1)*40+1(a1)
+        move.b  d0,(TILE_SIZE-1)*40+2(a1)
         lea     PLANE_BYTES(a1),a1
         dbra    d1,.plane
+        rts
+
+; Each palette row has a top and bottom rule. Teal marks the selected tool.
+paint_palette:
+        lea     planes+TOOL_Y*40+TOOL_X/8,a1
+        moveq   #2,d7
+.tool:
+        lea     idle_colour,a0
+        cmp.b   active_tool,d7
+        bne.s   .rules
+        lea     target_colour,a0
+.rules:
+        move.l  a1,a2
+        moveq   #PLANES-1,d1
+.plane:
+        move.b  (a0)+,d0
+        moveq   #TOOL_WIDTH/8-1,d2
+        move.l  a2,a3
+.byte:
+        move.b  d0,(a3)
+        move.b  d0,(TOOL_HEIGHT-1)*40(a3)
+        addq.l  #1,a3
+        dbra    d2,.byte
+        lea     PLANE_BYTES(a2),a2
+        dbra    d1,.plane
+        lea     TOOL_HEIGHT*40(a1),a1
+        addq.w  #1,d7
+        cmpi.w  #TOOL_COUNT+2,d7
+        bcs.s   .tool
+        rts
+
+; Toggle a five-pixel crosshair at the mouse position. Call again to erase it.
+draw_pointer:
+        move.w  mouse_x,d0
+        subq.w  #2,d0
+        move.w  d0,d1
+        andi.w  #7,d1
+        lsr.w   #3,d0
+        move.w  mouse_y,d2
+        subq.w  #2,d2
+        mulu.w  #40,d2
+        add.w   d0,d2
+        lea     planes,a1
+        adda.w  d2,a1
+        moveq   #PLANES-1,d4
+.plane:
+        move.l  a1,a2
+        lea     pointer_rows,a0
+        moveq   #4,d3
+.row:
+        move.w  (a0)+,d2
+        lsr.w   d1,d2
+        tst.b   d2
+        beq.s   .first_byte
+        eor.b   d2,1(a2)
+.first_byte:
+        lsr.w   #8,d2
+        eor.b   d2,(a2)
+        lea     40(a2),a2
+        dbra    d3,.row
+        lea     PLANE_BYTES(a1),a1
+        dbra    d4,.plane
         rts
 
 draw_digit:
@@ -285,20 +403,43 @@ copy_block:
         rts
 
     ifd TEST_LINE
-; Check only. Exercise placement and production with deterministic ticks.
+; Check only. Select each tool and click its pad via the screen handler.
 test_line:
-        moveq   #0,d0                    ; clicking an empty cell does nothing
-        bsr     place_piece
-        lea     pad_order,a2
+        move.w  #TOOL_X,d0
+        move.w  #TOOL_Y+TOOL_HEIGHT,d1    ; select the straight belt
+        bsr     click_screen
+        moveq   #YARD_X+TILE_SIZE,d0
+        moveq   #YARD_Y+TILE_SIZE,d1
+        bsr     click_screen              ; reject the belt on the gatherer pad
+    ifd WRONG_TOOL
+        rts
+    endif
+        lea     pad_order,a4
 .place:
-        moveq   #0,d0
-        move.b  (a2)+,d0
+        moveq   #0,d7
+        move.b  (a4)+,d7
         bmi.s   .placed
     ifd MISSING_BEND
-        cmpi.w  #BEND_CELL,d0
+        cmpi.w  #BEND_CELL,d7
         beq.s   .place
     endif
-        bsr     place_piece
+        lea     blueprint,a0
+        moveq   #0,d1
+        move.b  (a0,d7.w),d1
+        subq.w  #2,d1
+        mulu.w  #TOOL_HEIGHT,d1
+        addi.w  #TOOL_Y,d1
+        move.w  #TOOL_X,d0
+        bsr     click_screen
+        move.w  d7,d0
+        andi.w  #7,d0
+        mulu.w  #TILE_SIZE,d0
+        addi.w  #YARD_X,d0
+        move.w  d7,d1
+        lsr.w   #3,d1
+        mulu.w  #TILE_SIZE,d1
+        addi.w  #YARD_Y,d1
+        bsr     click_screen
         bra.s   .place
 .placed:
         moveq   #31,d6
@@ -320,9 +461,11 @@ exits:
 pad_order:
         dc.b    9,10,11,12,13,14,15,20,21,22,23,-1
 target_colour:
-        dc.l    -1,-1,0,-1                ; palette index 11 (teal)
-cursor_colour:
-        dc.l    -1,-1,-1,-1               ; palette index 15 (white)
+        dc.b    -1,-1,0,-1                ; palette index 11 (teal)
+idle_colour:
+        dc.b    0,-1,0,0                  ; palette index 2
+pointer_rows:
+        dc.w    $2000,$2000,$f800,$2000,$2000
 game_state:
 buildings:
         dc.b    0,0,0,0,0,0,0,0
@@ -334,14 +477,17 @@ steel_total:
         dc.b    0
 sorter_output:
         dc.b    PLASTIC
-cursor:
-        dc.b    GATHER_CELL
+active_tool:
+        dc.b    0
+placement_error:
+        dc.b    0
+        even
 items:
         dcb.b   CELL_COUNT,0
 mouse_x:
-        dc.w    48
+        dc.w    TOOL_X-5
 mouse_y:
-        dc.w    48
+        dc.w    TOOL_Y-6
 old_mouse:
         dc.w    0
 button_down:

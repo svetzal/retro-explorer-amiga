@@ -6,7 +6,14 @@ def expected_memory(variant: str | None = None) -> dict[str, bytes]:
     pads = [0] * 8 + [1, 2, 3, 3, 4, 3, 3, 6] + [0, 0, 0, 0, 5, 3, 3, 7]
     if not built:
         pads = [0] * 8 + [1] + [0] * 15
-    return {"yard": bytes(pads), "bins": bytes([3, 3] if built else [0, 0])}
+    palette = [7, 0] if built else [0, 0]
+    if variant == "wrong-tool":
+        palette = [3, 2]
+    return {
+        "yard": bytes(pads),
+        "bins": bytes([3, 3] if built else [0, 0]),
+        "palette": bytes(palette),
+    }
 
 
 def expected_registers() -> dict[str, str]:
