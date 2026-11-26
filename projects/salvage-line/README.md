@@ -1,11 +1,15 @@
 # Salvage Line
 
-Sort copper and lithium from discarded consumer goods. Use them to build a
-base and fabricate synthetic humans. Beyond the fence, an alien species
-threatens what remains of humanity.
+Recover materials from discarded consumer goods. Build robots to run a
+salvage yard. Use that yard to supply the machines that fabricate synthetic
+humans. Beyond the fence, an alien species threatens what remains of
+humanity.
 
 The owner asked for the first graphics and interface for a cyberpunk
 automation game. The first screen shows one production line.
+
+The owner wants more materials and a progression from small robots to
+androids. The [production design](production.md) describes that progression.
 
 ## Open the graphics
 
@@ -16,6 +20,7 @@ automation game. The first screen shows one production line.
 
 The stockpile feeds the extractor. A belt carries scrap to the sorter.
 Two belts carry copper coils and lithium cartridges to the fabrication pod.
+These two belts illustrate part of the supply chain.
 Use the stock counters to see what the base has. Use the sorter panel to
 see what it consumes, what it produces, and whether it runs.
 
