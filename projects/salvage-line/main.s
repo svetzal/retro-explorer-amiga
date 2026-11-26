@@ -34,7 +34,10 @@ start:
     ifd TEST_LINE
         bsr     test_line
     endif
-        bsr     paint_yard
+    ifd TEST_YARD
+        bsr     test_free_yard
+    endif
+        bsr     paint_frame
         bsr     draw_pointer
 
         lea     planes,a1
@@ -82,9 +85,11 @@ start:
         move.l  a0,CHECK+8.w
         move.l  #"CHKP",CHECK.w
     ifd TEST_LINE
-.hold:
-        bra.s   .hold
-    else
+        bra.s   hold
+    endif
+    ifd TEST_YARD
+        bra.s   hold
+    endif
 .frame:
         bsr     next_frame
         bsr     draw_pointer
@@ -99,11 +104,12 @@ start:
         tst.b   redraw
         beq.s   .pointer
         clr.b   redraw
-        bsr     paint_yard
+        bsr     paint_frame
 .pointer:
         bsr     draw_pointer
         bra.s   .frame
-    endif
+hold:
+        bra.s   hold
 
 ; VHPOSR bits 15–8 hold the low eight bits of the vertical position.
 next_frame:
@@ -114,7 +120,13 @@ next_frame:
         bcs.s   .wait_end
         rts
 
+paint_frame:
+        tst.b   yard_mode
+        bne     paint_free_yard
+        bra     paint_yard
+
         include "tutorial.s"
+        include "yard.s"
 
         section display,DATA_C
 copper:
@@ -143,3 +155,15 @@ messages:
         incbin  "art/tutorial.bin",MESSAGE_OFFSET,MESSAGE_COUNT*MESSAGE_BYTES
 digits:
         incbin  "art/tutorial.bin",DIGIT_OFFSET,DIGIT_COUNT*PLANES*12
+
+yard_background:
+        incbin "art/yard.bin",0,PLANES*PLANE_BYTES
+yard_tiles:
+        incbin "art/yard.bin",PLANES*PLANE_BYTES,YARD_TILE_COUNT*TILE_BYTES
+yard_buttons:
+        incbin "art/yard.bin",PLANES*PLANE_BYTES+YARD_TILE_COUNT*TILE_BYTES,4*BUTTON_BYTES
+yard_layout:
+        incbin "art/yard.bin",PLANES*PLANE_BYTES+YARD_TILE_COUNT*TILE_BYTES+4*BUTTON_BYTES,YARD_CELLS
+        section yard_blanks,BSS
+blank_message:
+        ds.b    MESSAGE_BYTES

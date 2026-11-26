@@ -1,7 +1,49 @@
-"""Expected placement and deliveries for the tutorial checkpoints."""
+"""Expected placement and deliveries for the yard checkpoints."""
+
+
+def expected_free_yard(variant: str) -> dict[str, bytes]:
+    buildings = bytearray(40)
+    facing = bytearray(40)
+    for cell, kind in {1: 8, 5: 8, 15: 6, 16: 1, 19: 8, 31: 7, 37: 8, 38: 8}.items():
+        buildings[cell] = kind
+    buildings[17] = 2
+    if variant == "stalled-route":
+        buildings[18] = 3
+        facing[18] = 2
+        stock = [0, 5, 1, 5, 0, 0]
+        active = 3
+    else:
+        buildings[18] = buildings[23] = 5
+        facing[23] = 5
+        for cell in (13, 14, 21, 22):
+            buildings[cell] = 3
+        if variant == "north-route":
+            buildings[10:13] = bytes([5, 3, 4])
+            buildings[20] = 5
+            facing[10], facing[18] = 4, 3
+            stock = [0, 1, 0, 1, 0, 0]
+        else:
+            buildings[12] = 5
+            buildings[20] = 4
+            buildings[26:29] = bytes([5, 3, 5])
+            facing[12], facing[18], facing[20], facing[28] = 4, 5, 3, 3
+            stock = [0, 1, 0, 0, 0, 0]
+        active = 5
+    stalled = variant == "stalled-route"
+    return {
+        "stage": bytes([255]),
+        "free_yard": bytes(buildings),
+        "facing": bytes(facing),
+        "inventory": bytes(stock),
+        "palette": bytes([active, 0]),
+        "bins": bytes([0, 0] if stalled else [3, 3]),
+        "gatherer_stall": bytes([255 if stalled else 0]),
+    }
 
 
 def expected_memory(variant: str | None = None) -> dict[str, bytes]:
+    if variant in ("north-route", "south-route", "stalled-route"):
+        return expected_free_yard(variant)
     built = variant in ("complete-line", "missing-bend")
     pads = [0] * 8 + [1, 2, 3, 3, 4, 3, 3, 6] + [0, 0, 0, 0, 5, 3, 3, 7]
     if not built:
@@ -15,6 +57,7 @@ def expected_memory(variant: str | None = None) -> dict[str, bytes]:
         "palette": bytes(palette),
         "inventory": bytes([0] * 6 if built else [1, 6, 1, 1, 1, 1]),
         "hover": bytes([4 if variant == "hover-tool" else 0]),
+        "stage": bytes([0]),
     }
 
 

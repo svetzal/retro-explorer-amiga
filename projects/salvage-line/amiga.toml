@@ -25,6 +25,10 @@ bins = { at = "data", offset = 24, size = 2 }
 palette = { at = "data", offset = 27, size = 2 }
 inventory = { at = "data", offset = 29, size = 6 }
 hover = { at = "data", offset = 35, size = 1 }
+stage = { at = "data", offset = 74, size = 1 }
+free_yard = { at = "data", offset = 76, size = 40 }
+facing = { at = "data", offset = 116, size = 40 }
+gatherer_stall = { at = "data", offset = 253, size = 1 }
 
 [variants.complete-line]
 defines = ["TEST_LINE"]
@@ -42,3 +46,12 @@ defines = ["TEST_LINE", "HOVER_TOOL"]
 [variants.planes-off]
 defines = ["PLANES_OFF"]
 control = true
+
+[variants.north-route]
+defines = ["TEST_LINE", "TEST_YARD"]
+
+[variants.south-route]
+defines = ["TEST_LINE", "TEST_YARD", "SOUTH_ROUTE"]
+
+[variants.stalled-route]
+defines = ["TEST_LINE", "TEST_YARD", "STALLED_ROUTE"]

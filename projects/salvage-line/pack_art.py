@@ -10,6 +10,13 @@ from PIL import Image, ImageDraw
 ART = Path(__file__).parent / "art"
 TOOL_X, TOOL_Y = 16, 161
 TOOL_WIDTH, TOOL_HEIGHT = 24, 16
+FREE_YARD = (
+    (0, 8, 0, 0, 0, 8, 0, 0),
+    (0, 0, 0, 0, 0, 0, 0, 6),
+    (1, 0, 0, 8, 0, 0, 0, 0),
+    (0, 0, 0, 0, 0, 0, 0, 7),
+    (0, 0, 0, 0, 0, 8, 8, 0),
+)
 PALETTE = (
     0x112,
     0x223,
@@ -167,6 +174,10 @@ MESSAGES = (
     "BEND / SOUTH TO EAST",
     "PLASTIC BIN / STORES PLASTIC",
     "STEEL BIN / STORES STEEL",
+    "GATHERER / BACK TO THE JUNK PILE",
+    "BELT / CONNECT INPUT TO OUTPUT",
+    "SORTER / STEEL EXITS TO ITS RIGHT",
+    "BEND / TURN TO MATCH BOTH PORTS",
 )
 
 
@@ -266,8 +277,6 @@ def ground_tile(seed: int, feature: str = "") -> Image.Image:
 def yard_tile(kind: int, item: int = 0, *, blueprint: bool = False) -> Image.Image:
     image = ground_tile(42)
     d = ImageDraw.Draw(image)
-    rect = d.rectangle
-    line = d.line
     if blueprint:
         remap = [1, 1, 2, 2, 4, 4, 4, 2, 4, 5, 5, 4, 5, 5, 5, 5]
         ghost, ghost_draw = canvas((32, 32), 16)
@@ -282,32 +291,38 @@ def yard_tile(kind: int, item: int = 0, *, blueprint: bool = False) -> Image.Ima
         return image
 
     draw_building(d, kind)
-    if item == 1:
-        d.polygon([(12, 16), (15, 11), (20, 13), (21, 18), (16, 20)], fill=8, outline=0)
-    elif item == 2:
-        rect((12, 13, 21, 18), fill=13, outline=0)
-        line((14, 15, 19, 15), fill=15)
-    elif item == 3:
-        d.polygon([(11, 18), (14, 12), (21, 12), (23, 18)], fill=14, outline=0)
-        line((14, 14, 20, 14), fill=15)
+    draw_item(d, item)
     return image
 
 
-def backdrop() -> Image.Image:
+def draw_item(d: ImageDraw.ImageDraw, item: int) -> None:
+    if item == 1:
+        d.polygon([(12, 16), (15, 11), (20, 13), (21, 18), (16, 20)], fill=8, outline=0)
+    elif item == 2:
+        d.rectangle((12, 13, 21, 18), fill=13, outline=0)
+        d.line((14, 15, 19, 15), fill=15)
+    elif item == 3:
+        d.polygon([(11, 18), (14, 12), (21, 12), (23, 18)], fill=14, outline=0)
+        d.line((14, 14, 20, 14), fill=15)
+
+
+def backdrop(*, free_yard: bool = False) -> Image.Image:
     image, d = canvas((320, 200))
     draw_field(image)
+    if free_yard:
+        draw_free_yard(image)
     d.rectangle((24, 20, 103, 35), fill=0, outline=7)
     d.rectangle((216, 20, 295, 35), fill=0, outline=7)
     draw_text(image, (29, 24), "PLASTIC", 13)
     draw_text(image, (88, 24), "/3", 14)
     draw_text(image, (222, 24), "STEEL", 14)
     draw_text(image, (280, 24), "/3", 14)
-    draw_palette(d)
+    draw_palette(d, PALETTE_ICONS[:4] if free_yard else PALETTE_ICONS)
     return image
 
 
-def draw_palette(draw: ImageDraw.ImageDraw) -> None:
-    for slot, rows in enumerate(PALETTE_ICONS):
+def draw_palette(draw: ImageDraw.ImageDraw, icons: tuple[tuple[str, ...], ...]) -> None:
+    for slot, rows in enumerate(icons):
         x = TOOL_X + slot * TOOL_WIDTH
         draw.rectangle((x, TOOL_Y, x + TOOL_WIDTH - 1, TOOL_Y + TOOL_HEIGHT - 1), fill=1, outline=2)
         for dy, row in enumerate(rows, start=2):
@@ -337,6 +352,48 @@ def draw_field(image: Image.Image) -> None:
 def encode(image: Image.Image) -> bytes:
     pixels = np.asarray(image).ravel()
     return np.packbits((pixels >> np.arange(4)[:, None]) & 1, axis=1).tobytes()
+
+
+def draw_free_yard(image: Image.Image) -> None:
+    ImageDraw.Draw(image).rectangle((63, 37, 256, 158), outline=7)
+    for row, cells in enumerate(FREE_YARD):
+        for column, kind in enumerate(cells):
+            tile = ground_tile(42, "rock") if kind == 8 else yard_tile(kind)
+            image.paste(finish_tile(tile, kind), (64 + column * 24, 38 + row * 24))
+
+
+def directional_tile(kind: int, facing: int, item: int) -> Image.Image:
+    machine, draw = canvas((32, 32), 16)
+    draw_building(draw, kind)
+    if kind in (2, 4):
+        draw.line(((27, 12), (31, 15), (27, 18)), fill=13 if kind == 4 else 9, width=2)
+    if kind == 4:
+        draw.line(((12, 27), (15, 31), (18, 27)), fill=14, width=2)
+    if facing >= 4:
+        machine = machine.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+    machine = machine.rotate(-90 * (facing % 4))
+    ground = ground_tile(42)
+    ground.paste(machine, mask=Image.fromarray((np.asarray(machine) != 16).astype("uint8") * 255))
+    draw_item(ImageDraw.Draw(ground), item)
+    return finish_tile(ground, kind)
+
+
+def pack_free_yard() -> None:
+    artwork = [encode(backdrop(free_yard=True))]
+    for kind in range(2, 6):
+        for facing in range(8 if kind == 5 else 4):
+            for item in range(4):
+                artwork.append(encode(directional_tile(kind, facing, item)))
+    artwork.append(encode(finish_tile(ground_tile(42), 0)))
+    blank, _ = canvas((24, 24))
+    artwork.append(encode(blank))
+    for label in ("NEXT YARD", "TURN", "LIFT", "LIFT ON"):
+        button, draw = canvas((64, 16), 1)
+        draw.rectangle((1, 0, 62, 15), outline=12 if label in ("NEXT YARD", "LIFT ON") else 4)
+        draw_text(button, (5, 4), label, 15)
+        artwork.append(encode(button))
+    artwork.append(bytes(kind for row in FREE_YARD for kind in row))
+    (ART / "yard.bin").write_bytes(b"".join(artwork))
 
 
 def pack_art() -> None:
@@ -370,3 +427,4 @@ def pack_art() -> None:
 
 if __name__ == "__main__":
     pack_art()
+    pack_free_yard()

@@ -19,9 +19,11 @@ TOOL_Y      equ 161
 TOOL_HEIGHT equ 16
 TOOL_WIDTH  equ 24
 TOOL_COUNT  equ 6
+YARD_TOOLS  equ 4
+YARD_CELLS  equ 40
 MESSAGE_BYTES equ PLANES*14*32
 TILE_COUNT  equ TOOL_COUNT*5
-MESSAGE_COUNT equ 1+TOOL_COUNT*2
+MESSAGE_COUNT equ 1+TOOL_COUNT*2+YARD_TOOLS
 DIGIT_COUNT equ 7
 CURSOR_X    equ YARD_X+32
 CURSOR_Y    equ TOOL_Y-6
@@ -62,7 +64,7 @@ read_mouse:
         rts
 .pressed:
         tst.b   button_down
-        bne.s   .done
+        bne     .done
         st      button_down
         move.w  mouse_x,d0
         move.w  mouse_y,d1
@@ -93,6 +95,11 @@ tool_at:
         cmpi.w  #TOOL_COUNT*TOOL_WIDTH,d2
         bcc.s   .outside
         divu.w  #TOOL_WIDTH,d2
+        tst.b   yard_mode
+        beq.s   .tool
+        cmpi.w  #YARD_TOOLS,d2
+        bcc.s   .outside
+.tool:
         addq.b  #2,d2
         rts
 .outside:
@@ -112,6 +119,11 @@ update_hover:
         rts
 
 click_screen:
+        tst.b   yard_mode
+        bne     click_free_yard
+        bsr     try_next_yard
+        tst.b   yard_mode
+        bne     .done
         andi.l  #$ffff,d0
         andi.l  #$ffff,d1
         bsr.s   tool_at
@@ -144,7 +156,7 @@ place_piece:
         cmpi.b  #2,d1
         bcs.s   .done
         tst.b   (a1,d0.w)
-        bne.s   .done
+        bne     .done
         cmp.b   active_tool,d1
         bne.s   .wrong_tool
         andi.w  #$ff,d1
@@ -164,6 +176,8 @@ place_piece:
 
 ; Process destinations before sources. Each new packet moves once per tick.
 advance_line:
+        tst.b   yard_mode
+        bne     advance_yard
         cmpi.b  #GOAL,plastic_total
         bne.s   .run
         cmpi.b  #GOAL,steel_total
@@ -222,7 +236,7 @@ advance_line:
         tst.b   GATHER_CELL(a0)
         beq.s   .done
         tst.b   GATHER_CELL(a1)
-        bne.s   .done
+        bne     .done
         move.b  #SCRAP,GATHER_CELL(a1)
 .done:
         rts
@@ -265,18 +279,22 @@ paint_yard:
 .next_target:
         moveq   #0,d0
         move.b  (a2)+,d0
-        bmi.s   .status
+        bmi.s   paint_status
         tst.b   (a3,d0.w)
         bne.s   .next_target
         bsr     cell_address
         lea     target_colour,a0
         bsr     draw_edge
-.status:
+        ; Fall through to the shared HUD.
+paint_status:
         moveq   #0,d0
         move.b  hover_tool,d0
         beq.s   .placement
         move.w  d0,d6
         addq.w  #5,d6
+        tst.b   yard_mode
+        beq.s   .message
+        addq.w  #TOOL_COUNT,d6
         bra.s   .message
 .placement:
         moveq   #0,d6
@@ -290,6 +308,13 @@ paint_yard:
         lea     messages,a0
         adda.l  d6,a0
         lea     planes+141*40+4,a1
+        tst.b   yard_mode
+        beq.s   .copy_message
+        lea     planes+184*40+4,a1
+        tst.w   d6
+        bne.s   .copy_message
+        lea     blank_message,a0
+.copy_message:
         moveq   #8,d0
         moveq   #14,d1
         bsr     copy_block
@@ -299,6 +324,10 @@ paint_yard:
         lea     inventory-2,a0
         move.b  (a0,d0.w),d0
         lea     planes+142*40+34,a1
+        tst.b   yard_mode
+        beq.s   .stock_digit
+        lea     planes+185*40+34,a1
+.stock_digit:
         bsr     draw_digit
 .goals:
         moveq   #0,d0
@@ -308,7 +337,10 @@ paint_yard:
         moveq   #0,d0
         move.b  steel_total,d0
         lea     planes+21*40+34,a1
-        bra     draw_digit
+        bsr     draw_digit
+        tst.b   yard_mode
+        bne     paint_yard_controls
+        bra     paint_next_yard
 
 ; Locate the top left byte of cell d0 in plane 0.
 cell_address:
@@ -357,6 +389,11 @@ paint_palette:
         lea     planes+TOOL_Y*40+TOOL_X/8,a4
         moveq   #2,d7
 .tool:
+        tst.b   yard_mode
+        beq.s   .colour
+        cmpi.w  #YARD_TOOLS+2,d7
+        beq.s   .done
+.colour:
         lea     idle_colour,a0
         cmp.b   active_tool,d7
         bne.s   .rules
@@ -379,6 +416,7 @@ paint_palette:
         addq.w  #1,d7
         cmpi.w  #TOOL_COUNT+2,d7
         bcs.s   .tool
+.done:
         rts
 
 ; Toggle a five-pixel crosshair at the mouse position. Call again to erase it.
@@ -561,4 +599,22 @@ button_down:
 timer:
         dc.b    0
 redraw:
+        dc.b    0
+        even
+yard_mode:
+        dc.b    0
+        even
+yard_buildings:
+        dcb.b   YARD_CELLS,0
+yard_facing:
+        dcb.b   YARD_CELLS,0
+yard_items:
+        dcb.b   YARD_CELLS,0
+yard_pending:
+        dcb.b   YARD_CELLS,0
+yard_blocked:
+        dcb.b   YARD_CELLS,0
+yard_drawn:
+        dcb.w   YARD_CELLS,-1
+yard_turn:
         dc.b    0

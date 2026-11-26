@@ -56,6 +56,25 @@ The sorter's east port sends plastic to the upper bin. Its south port sends
 steel through the bend to the lower bin. The counters over the yard show
 progress toward three items in each bin. Close Amiberry to quit.
 
+## Build your own line
+
+When both tutorial bins show 3/3, click **Next Yard**. The second yard
+starts with a junk pile, fixed bins and rocks inside the build area.
+You get one gatherer, one sorter, six belts and five bends.
+
+Select a part from the palette. Click **Turn** to change its direction.
+The preview shows the part and its ports. Click open ground to place
+the part. Bends cycle through both shapes.
+
+Place the gatherer with its back to the junk pile. The sorter takes scrap
+from behind. Its front port sends plastic, and its right port sends steel.
+Connect these ports to the matching bins. Amber edges mark machines with
+an incompatible or missing connection.
+
+Click **Lift** to reclaim parts. Click a placed part to return it to stock.
+Any item on that part drops out of the line. Select a part to build again.
+Deliver three items to each bin to complete the yard.
+
 ## Contract
 
 - Model: Amiga 500 (starter default).
@@ -91,6 +110,16 @@ The wrong-tool test selects a belt and clicks the gatherer pad. The pad
 must stay empty and the inventory must stay full. The hover test shows
 the sorter description without selecting it. The missing-bend control
 leaves out one piece. It must fail the complete-line check.
+
+```sh
+uv run python scripts/amiga.py check projects/salvage-line --variant north-route
+uv run python scripts/amiga.py check projects/salvage-line --variant south-route
+uv run python scripts/amiga.py check projects/salvage-line --variant stalled-route
+```
+
+The route tests build two working lines around the central rock. The south
+route also reclaims a misplaced belt. The stalled route faces a belt the
+wrong way. It checks that the gatherer reports a stall.
 
 ## Display sources
 
