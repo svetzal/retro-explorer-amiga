@@ -1,0 +1,25 @@
+# Settings for scripts/amiga.py. Paths are relative to this folder.
+# Keep these settings the same as the contract in README.md.
+source = "main.s"
+cpu = "68000"
+
+# The first target is the default. Copy other tables from
+# guidance/starter/toolchain.md#target-tables.
+[targets.a500]
+model = "A500"
+kickstart = ["kick13"]
+video = "ntsc"
+cpu = "68000"
+chipset = "ocs"
+chip_kib = 512
+slow_kib = 512
+fast_kib = 0
+
+[check]
+checkpoint = 1
+seconds = 60
+memory = { title = { at = "data", offset = 8048, size = 8 }, sorter = { at = "data", offset = 20181, size = 8 } }
+
+[variants.planes-off]
+defines = ["PLANES_OFF"]
+control = true
