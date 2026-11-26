@@ -19,9 +19,9 @@ TOOL_Y      equ 161
 TOOL_HEIGHT equ 24
 TOOL_WIDTH  equ 48
 TOOL_COUNT  equ 6
-MESSAGE_BYTES equ PLANES*12*36
+MESSAGE_BYTES equ PLANES*14*32
 TILE_COUNT  equ TOOL_COUNT*5
-MESSAGE_COUNT equ 20
+MESSAGE_COUNT equ 1+TOOL_COUNT*2
 DIGIT_COUNT equ 7
 
 init_tutorial:
@@ -259,52 +259,42 @@ paint_yard:
 .next_target:
         moveq   #0,d0
         move.b  (a2)+,d0
-        bmi.s   .all_placed
+        bmi.s   .status
         tst.b   (a3,d0.w)
         bne.s   .next_target
-        moveq   #0,d6
-        move.b  (a6,d0.w),d6
-        subq.w  #2,d6
         bsr     cell_address
         lea     target_colour,a0
         bsr     draw_edge
-        bra.s   .status
-.all_placed:
-        moveq   #6,d6
-        cmpi.b  #GOAL,plastic_total
-        bne.s   .status
-        cmpi.b  #GOAL,steel_total
-        bne.s   .status
-        addq.w  #1,d6
 .status:
         moveq   #0,d0
         move.b  hover_tool,d0
         beq.s   .placement
         move.w  d0,d6
-        addi.w  #12,d6
+        addq.w  #5,d6
         bra.s   .message
 .placement:
+        moveq   #0,d6
         move.b  placement_error,d0
         beq.s   .message
         move.w  d0,d6
-        addq.w  #6,d6
+        subq.w  #1,d6
 .message:
         bsr     paint_palette
         mulu.w  #MESSAGE_BYTES,d6
         lea     messages,a0
         adda.l  d6,a0
-        lea     planes+187*40+2,a1
-        moveq   #9,d0
-        moveq   #12,d1
+        lea     planes+141*40+4,a1
+        moveq   #8,d0
+        moveq   #14,d1
         bsr     copy_block
 
         moveq   #0,d0
         move.b  plastic_total,d0
-        lea     planes+11*40+27,a1
+        lea     planes+21*40+10,a1
         bsr     draw_digit
         moveq   #0,d0
         move.b  steel_total,d0
-        lea     planes+11*40+35,a1
+        lea     planes+21*40+34,a1
         bra     draw_digit
 
 ; Locate the top left byte of cell d0 in plane 0.

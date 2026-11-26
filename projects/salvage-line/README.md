@@ -48,13 +48,13 @@ bend and one bin for each material. The number beside each icon shows how
 many are left. Move the pointer over an icon to see what the part does.
 
 Click an icon in the build palette. Click its matching pad to place one
-part. The part stays selected so you can place more of the same type. The
-status line names the next part, and a teal outline marks its pad. Start
-at the junk pile and connect the sorter.
+part. The part stays selected so you can place more of the same type.
+A teal outline marks the next pad. Start at the junk pile and connect
+the sorter.
 
 The sorter's east port sends plastic to the upper bin. Its south port sends
-steel through the bend to the lower bin. Deliver three items to each bin.
-Close Amiberry to quit.
+steel through the bend to the lower bin. The counters over the yard show
+progress toward three items in each bin. Close Amiberry to quit.
 
 ## Contract
 

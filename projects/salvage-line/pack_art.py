@@ -27,7 +27,6 @@ PALETTE = (
     0xFFF,
 )
 FONT = ImageFont.load_default(size=10)
-TITLE = ImageFont.load_default(size=17)
 DIGIT_ROWS = (
     ("01110", "10001", "10001", "10001", "10001", "10001", "01110"),
     ("00100", "01100", "00100", "00100", "00100", "00100", "01110"),
@@ -38,14 +37,6 @@ DIGIT_ROWS = (
     ("00110", "01000", "10000", "11110", "10001", "10001", "01110"),
 )
 MESSAGES = (
-    "NEXT: GATHERER",
-    "NEXT: BELT",
-    "NEXT: SORTER",
-    "NEXT: BEND",
-    "NEXT: PLASTIC BIN",
-    "NEXT: STEEL BIN",
-    "LINE CONNECTED / COLLECTING",
-    "YARD ONLINE / BOTH BINS SUPPLIED",
     "THIS PAD NEEDS A GATHERER",
     "THIS PAD NEEDS A BELT",
     "THIS PAD NEEDS A SORTER",
@@ -167,13 +158,13 @@ def yard_tile(kind: int, item: int = 0, *, blueprint: bool = False) -> Image.Ima
 
 def backdrop() -> Image.Image:
     image, d = canvas((320, 200))
-    d.text((16, 5), "SALVAGE LINE", font=TITLE, fill=10)
-    d.text((165, 11), "PLASTIC", font=FONT, fill=13)
-    d.text((224, 11), "/3", font=FONT, fill=14)
-    d.text((241, 11), "STEEL", font=FONT, fill=14)
-    d.text((288, 11), "/3", font=FONT, fill=14)
-    d.line((16, 30, 303, 30), fill=5)
     draw_field(image)
+    d.rectangle((24, 20, 103, 35), fill=0, outline=7)
+    d.rectangle((216, 20, 295, 35), fill=0, outline=7)
+    d.text((29, 21), "PLASTIC", font=FONT, fill=13)
+    d.text((88, 21), "/3", font=FONT, fill=14)
+    d.text((222, 21), "STEEL", font=FONT, fill=14)
+    d.text((280, 21), "/3", font=FONT, fill=14)
     for slot in range(6):
         x = 16 + slot * 48
         d.rectangle((x, 161, x + 47, 184), fill=1, outline=2)
@@ -184,20 +175,20 @@ def backdrop() -> Image.Image:
 
 
 def draw_field(image: Image.Image) -> None:
-    rocks = {(0, 0), (4, 0), (10, 1), (1, 2), (11, 3), (4, 4), (8, 4)}
-    scrub = {(2, 0), (7, 0), (11, 0), (0, 1), (9, 1), (0, 3), (3, 3), (1, 4), (10, 4)}
-    for row in range(5):
+    rocks = {(5, 0), (0, 1), (4, 1), (10, 2), (1, 3), (11, 4), (4, 5), (8, 5)}
+    scrub = {(7, 0), (2, 1), (7, 1), (11, 1), (0, 2), (9, 2), (0, 4), (3, 4), (1, 5), (10, 5)}
+    for row in range(6):
         for column in range(12):
             cell = (column, row)
             feature = "rock" if cell in rocks else "scrub" if cell in scrub else ""
             tile = ground_tile(row * 12 + column, feature)
-            if cell == (2, 2):
+            if cell == (2, 3):
                 tile = yard_tile(1)
             elif (row + column) % 2:
                 tile = tile.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
             image.paste(
                 tile.resize((24, 24), Image.Resampling.NEAREST),
-                (16 + column * 24, 38 + row * 24),
+                (16 + column * 24, 14 + row * 24),
             )
 
 
@@ -210,11 +201,14 @@ def pack_art() -> None:
     tiles = [yard_tile(kind, item) for kind in range(2, 8) for item in range(4)]
     tiles.extend(yard_tile(kind, blueprint=True) for kind in range(2, 8))
     packed_tiles = [encode(tile.resize((24, 24), Image.Resampling.NEAREST)) for tile in tiles]
-    messages = []
+    screen = backdrop()
+    # The first entry restores the terrain when the overlay closes.
+    messages = [encode(screen.crop((32, 141, 288, 155)))]
     for index, message in enumerate(MESSAGES):
-        image, d = canvas((288, 12))
-        colour = 8 if 8 <= index < 14 else (13 if index >= 7 else 10)
-        d.text((0, 1), message, font=FONT, fill=colour)
+        image, d = canvas((256, 14))
+        colour = 8 if index < 6 else 13
+        d.rectangle((0, 0, 255, 13), outline=7)
+        d.text((5, 1), message, font=FONT, fill=colour)
         messages.append(encode(image))
     digits = []
     for rows in DIGIT_ROWS:
@@ -224,7 +218,7 @@ def pack_art() -> None:
                 if pixel == "1":
                     d.point((x, y), 15)
         digits.append(encode(image))
-    data = pack(">16H", *PALETTE) + encode(backdrop()) + b"".join(packed_tiles + messages + digits)
+    data = pack(">16H", *PALETTE) + encode(screen) + b"".join(packed_tiles + messages + digits)
     (ART / "tutorial.bin").write_bytes(data)
 
 
