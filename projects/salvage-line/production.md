@@ -5,6 +5,44 @@
 This draft describes how the player builds robots and, later, androids.
 Recipe quantities, production rates and unlock prices are open.
 
+## Research building types
+
+Use one catalog for all building types. A belt, a 3D printer and a lab
+are all things the player can place. Each building type has a footprint,
+a build cost and a build time. It can have a research requirement.
+
+Each placed building has a position and its own settings. A belt moves
+items in its selected direction. A printer runs its selected recipe.
+A lab studies its selected topic. The building type sets the options
+that the player can choose.
+
+Start with the workbench, hand-fed sorter and straight belt unlocked.
+Let the player build a basic lab with materials from the first pile.
+Each lab studies one topic at a time. It uses samples or parts from the
+yard. Finished research unlocks building types or recipes for the base.
+
+| Topic | Needs | Unlocks |
+| --- | --- | --- |
+| Material handling | Lab | Belt turns, splitters and storage bins |
+| Plastic printing | Lab and sorted plastic | 3D printer and its first recipes |
+| Steel refining | Lab and sorted iron and carbon | Foundry and the steel recipe |
+| Batch moulding | Plastic printing, steel refining and a printed sample | Injection moulder and mould recipes |
+| Robot assembly | Lab and a working motor and controller | Robot assembly station and scavenger recipe |
+| Field robotics | Robot assembly and a tested sensor head | Field robot recipe |
+| Tissue processing | Lab and a medical salvage sample | Tissue lab and synthetic tissue recipe |
+| Android integration | Field robotics and tissue processing | Fabrication pod and android recipe |
+
+The player can research material handling, plastic printing or steel
+refining in any order. An early yard can improve its belts first or
+start printing robot parts. Batch moulding joins the plastics and steel
+branches when the player needs more output. It is an optional route to
+more plastic parts.
+
+In the build catalog, show the first missing research topic or part.
+After research finishes, the player still pays the build cost and waits
+for construction. The placed printer or moulder has its own cycle time.
+Show research, construction and production times separately.
+
 ## Recover materials
 
 Start with a workbench, a hand-fed sorter and one pile of domestic waste.
@@ -73,7 +111,7 @@ When several lines start to use sleeves, build a moulder for the regular
 supply. The printer can switch to gripper pads or a spare housing.
 
 The machine panel shows the installed feedstock, the selected part and
-the output rate. The build menu shows the research and construction time.
+the output rate.
 When the moulder needs a change, show the required mould in the panel.
 
 ## Build machines that change the yard
