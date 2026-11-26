@@ -23,6 +23,8 @@ seconds = 30
 yard = { at = "data", size = 24 }
 bins = { at = "data", offset = 24, size = 2 }
 palette = { at = "data", offset = 27, size = 2 }
+inventory = { at = "data", offset = 29, size = 6 }
+hover = { at = "data", offset = 35, size = 1 }
 
 [variants.complete-line]
 defines = ["TEST_LINE"]
@@ -33,6 +35,9 @@ control = true
 
 [variants.wrong-tool]
 defines = ["TEST_LINE", "WRONG_TOOL"]
+
+[variants.hover-tool]
+defines = ["TEST_LINE", "HOVER_TOOL"]
 
 [variants.planes-off]
 defines = ["PLANES_OFF"]

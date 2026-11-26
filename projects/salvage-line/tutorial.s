@@ -12,14 +12,17 @@ PLASTIC     equ 2
 STEEL       equ 3
 TILE_SIZE   equ 24
 TILE_BYTES  equ PLANES*TILE_SIZE*(TILE_SIZE/8)
-YARD_X      equ 16
-YARD_Y      equ 46
-TOOL_X      equ 224
-TOOL_Y      equ 46
-TOOL_HEIGHT equ 20
-TOOL_WIDTH  equ 80
+YARD_X      equ 64
+YARD_Y      equ 62
+TOOL_X      equ 16
+TOOL_Y      equ 161
+TOOL_HEIGHT equ 24
+TOOL_WIDTH  equ 48
 TOOL_COUNT  equ 6
-MESSAGE_BYTES equ PLANES*16*24
+MESSAGE_BYTES equ PLANES*12*36
+TILE_COUNT  equ TOOL_COUNT*5
+MESSAGE_COUNT equ 20
+DIGIT_COUNT equ 7
 
 init_tutorial:
         move.w  JOY0DAT(a5),old_mouse
@@ -46,6 +49,7 @@ read_mouse:
         move.w  #197,d3
         bsr.s   clamp_mouse
         move.w  d2,mouse_y
+        bsr.s   update_hover
         btst    #6,CIAAPRA
         beq.s   .pressed
         clr.b   button_down
@@ -56,7 +60,7 @@ read_mouse:
         st      button_down
         move.w  mouse_x,d0
         move.w  mouse_y,d1
-        bsr.s   click_screen
+        bsr     click_screen
 .done:
         rts
 
@@ -71,20 +75,43 @@ clamp_mouse:
 .ok:
         rts
 
-; d0 and d1 are the click coordinates. The palette stores the selected tool.
+; d0/d1 are screen coordinates. Return the tool ID in d2, or zero.
+tool_at:
+        moveq   #0,d2
+        move.w  d1,d3
+        subi.w  #TOOL_Y,d3
+        cmpi.w  #TOOL_HEIGHT,d3
+        bcc.s   .done
+        move.w  d0,d2
+        subi.w  #TOOL_X,d2
+        cmpi.w  #TOOL_COUNT*TOOL_WIDTH,d2
+        bcc.s   .outside
+        divu.w  #TOOL_WIDTH,d2
+        addq.b  #2,d2
+        rts
+.outside:
+        moveq   #0,d2
+.done:
+        rts
+
+update_hover:
+        move.w  mouse_x,d0
+        move.w  mouse_y,d1
+        bsr.s   tool_at
+        cmp.b   hover_tool,d2
+        beq.s   .done
+        move.b  d2,hover_tool
+        st      redraw
+.done:
+        rts
+
 click_screen:
         andi.l  #$ffff,d0
         andi.l  #$ffff,d1
-        cmpi.w  #TOOL_X,d0
-        bcs.s   .yard
-        cmpi.w  #TOOL_X+TOOL_WIDTH,d0
-        bcc.s   .done
-        subi.w  #TOOL_Y,d1
-        cmpi.w  #TOOL_COUNT*TOOL_HEIGHT,d1
-        bcc.s   .done
-        divu.w  #TOOL_HEIGHT,d1
-        addq.b  #2,d1
-        move.b  d1,active_tool
+        bsr.s   tool_at
+        tst.b   d2
+        beq.s   .yard
+        move.b  d2,active_tool
         clr.b   placement_error
         st      redraw
         rts
@@ -114,6 +141,11 @@ place_piece:
         bne.s   .done
         cmp.b   active_tool,d1
         bne.s   .wrong_tool
+        andi.w  #$ff,d1
+        lea     inventory-2,a0
+        tst.b   (a0,d1.w)
+        beq.s   .done
+        subq.b  #1,(a0,d1.w)
         move.b  d1,(a1,d0.w)
         clr.b   placement_error
         st      redraw
@@ -194,26 +226,34 @@ paint_yard:
         lea     buildings,a3
         lea     items,a4
         lea     blueprint,a6
-        moveq   #0,d7
+        lea     pad_order,a2
+        move.l  a2,-(sp)
 .cell:
+        move.l  (sp),a2
+        moveq   #0,d7
+        move.b  (a2)+,d7
+        bmi.s   .field_done
+        move.l  a2,(sp)
         moveq   #0,d0
         move.b  (a3,d7.w),d0
-        bne.s   .style
-        move.b  (a6,d7.w),d0
-        beq.s   .style
-        addq.w  #8,d0
-.style:
+        beq.s   .blueprint
+        subq.w  #2,d0
         lsl.w   #2,d0
         add.b   (a4,d7.w),d0
+        bra.s   .tile
+.blueprint:
+        move.b  (a6,d7.w),d0
+        addi.w  #TOOL_COUNT*4-2,d0
+.tile:
         mulu.w  #TILE_BYTES,d0
         lea     tiles,a0
         adda.l  d0,a0
         move.w  d7,d0
         bsr     cell_address
         bsr     copy_tile
-        addq.w  #1,d7
-        cmpi.w  #CELL_COUNT,d7
-        bcs.s   .cell
+        bra.s   .cell
+.field_done:
+        addq.l  #4,sp
 
         lea     pad_order,a2
 .next_target:
@@ -238,6 +278,12 @@ paint_yard:
         addq.w  #1,d6
 .status:
         moveq   #0,d0
+        move.b  hover_tool,d0
+        beq.s   .placement
+        move.w  d0,d6
+        addi.w  #12,d6
+        bra.s   .message
+.placement:
         move.b  placement_error,d0
         beq.s   .message
         move.w  d0,d6
@@ -247,9 +293,9 @@ paint_yard:
         mulu.w  #MESSAGE_BYTES,d6
         lea     messages,a0
         adda.l  d6,a0
-        lea     planes+137*40+2,a1
-        moveq   #6,d0
-        moveq   #16,d1
+        lea     planes+187*40+2,a1
+        moveq   #9,d0
+        moveq   #12,d1
         bsr     copy_block
 
         moveq   #0,d0
@@ -303,9 +349,9 @@ draw_edge:
         dbra    d1,.plane
         rts
 
-; Each palette row has a top and bottom rule. Teal marks the selected tool.
+; Draw selection rules and remaining stock in each palette slot.
 paint_palette:
-        lea     planes+TOOL_Y*40+TOOL_X/8,a1
+        lea     planes+TOOL_Y*40+TOOL_X/8,a4
         moveq   #2,d7
 .tool:
         lea     idle_colour,a0
@@ -313,7 +359,7 @@ paint_palette:
         bne.s   .rules
         lea     target_colour,a0
 .rules:
-        move.l  a1,a2
+        move.l  a4,a2
         moveq   #PLANES-1,d1
 .plane:
         move.b  (a0)+,d0
@@ -326,7 +372,12 @@ paint_palette:
         dbra    d2,.byte
         lea     PLANE_BYTES(a2),a2
         dbra    d1,.plane
-        lea     TOOL_HEIGHT*40(a1),a1
+        moveq   #0,d0
+        lea     inventory-2,a0
+        move.b  (a0,d7.w),d0
+        lea     6*40+4(a4),a1
+        bsr     draw_digit
+        lea     TOOL_WIDTH/8(a4),a4
         addq.w  #1,d7
         cmpi.w  #TOOL_COUNT+2,d7
         bcs.s   .tool
@@ -405,10 +456,15 @@ copy_block:
     ifd TEST_LINE
 ; Check only. Select each tool and click its pad via the screen handler.
 test_line:
-        move.w  #TOOL_X,d0
-        move.w  #TOOL_Y+TOOL_HEIGHT,d1    ; select the straight belt
+    ifd HOVER_TOOL
+        move.w  #TOOL_X+TOOL_WIDTH*2+19,mouse_x
+        move.w  #TOOL_Y+11,mouse_y
+        bra     update_hover
+    else
+        move.w  #TOOL_X+TOOL_WIDTH,d0    ; select the straight belt
+        move.w  #TOOL_Y,d1
         bsr     click_screen
-        moveq   #YARD_X+TILE_SIZE,d0
+        move.w  #YARD_X+TILE_SIZE,d0
         moveq   #YARD_Y+TILE_SIZE,d1
         bsr     click_screen              ; reject the belt on the gatherer pad
     ifd WRONG_TOOL
@@ -424,12 +480,12 @@ test_line:
         beq.s   .place
     endif
         lea     blueprint,a0
-        moveq   #0,d1
-        move.b  (a0,d7.w),d1
-        subq.w  #2,d1
-        mulu.w  #TOOL_HEIGHT,d1
-        addi.w  #TOOL_Y,d1
-        move.w  #TOOL_X,d0
+        moveq   #0,d0
+        move.b  (a0,d7.w),d0
+        subq.w  #2,d0
+        mulu.w  #TOOL_WIDTH,d0
+        addi.w  #TOOL_X,d0
+        move.w  #TOOL_Y,d1
         bsr     click_screen
         move.w  d7,d0
         andi.w  #7,d0
@@ -439,7 +495,10 @@ test_line:
         lsr.w   #3,d1
         mulu.w  #TILE_SIZE,d1
         addi.w  #YARD_Y,d1
+        movem.w d0-d1,-(sp)
         bsr     click_screen
+        movem.w (sp)+,d0-d1
+        bsr     click_screen              ; an occupied pad uses no more stock
         bra.s   .place
 .placed:
         moveq   #31,d6
@@ -447,6 +506,7 @@ test_line:
         bsr     advance_line
         dbra    d6,.tick
         rts
+    endif
     endif
 
         section tutorial_data,DATA
@@ -481,11 +541,15 @@ active_tool:
         dc.b    0
 placement_error:
         dc.b    0
+inventory:
+        dc.b    1,6,1,1,1,1
+hover_tool:
+        dc.b    0
         even
 items:
         dcb.b   CELL_COUNT,0
 mouse_x:
-        dc.w    TOOL_X-5
+        dc.w    YARD_X+32
 mouse_y:
         dc.w    TOOL_Y-6
 old_mouse:

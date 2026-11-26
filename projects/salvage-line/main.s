@@ -135,11 +135,11 @@ planes:
 
         section tile_data,DATA
 TILE_OFFSET equ 16*2+PLANES*PLANE_BYTES
-MESSAGE_OFFSET equ TILE_OFFSET+16*4*TILE_BYTES
-DIGIT_OFFSET equ MESSAGE_OFFSET+14*MESSAGE_BYTES
+MESSAGE_OFFSET equ TILE_OFFSET+TILE_COUNT*TILE_BYTES
+DIGIT_OFFSET equ MESSAGE_OFFSET+MESSAGE_COUNT*MESSAGE_BYTES
 tiles:
-        incbin  "art/tutorial.bin",TILE_OFFSET,16*4*TILE_BYTES
+        incbin  "art/tutorial.bin",TILE_OFFSET,TILE_COUNT*TILE_BYTES
 messages:
-        incbin  "art/tutorial.bin",MESSAGE_OFFSET,14*MESSAGE_BYTES
+        incbin  "art/tutorial.bin",MESSAGE_OFFSET,MESSAGE_COUNT*MESSAGE_BYTES
 digits:
-        incbin  "art/tutorial.bin",DIGIT_OFFSET,4*PLANES*12
+        incbin  "art/tutorial.bin",DIGIT_OFFSET,DIGIT_COUNT*PLANES*12

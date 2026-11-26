@@ -1,6 +1,7 @@
 """Draw and pack the original tutorial tiles and interface."""
 
 from pathlib import Path
+from random import Random
 from struct import pack
 
 import numpy as np
@@ -11,11 +12,11 @@ PALETTE = (
     0x112,
     0x223,
     0x334,
-    0x445,
+    0x433,
     0x657,
     0x869,
-    0xA87,
-    0xA64,
+    0x887,
+    0x654,
     0xD86,
     0xEA5,
     0xEDA,
@@ -27,7 +28,15 @@ PALETTE = (
 )
 FONT = ImageFont.load_default(size=10)
 TITLE = ImageFont.load_default(size=17)
-TOOL_NAMES = ("Gatherer", "Belt", "Sorter", "Bend", "Plastic bin", "Steel bin")
+DIGIT_ROWS = (
+    ("01110", "10001", "10001", "10001", "10001", "10001", "01110"),
+    ("00100", "01100", "00100", "00100", "00100", "00100", "01110"),
+    ("01110", "10001", "00001", "00010", "00100", "01000", "11111"),
+    ("11110", "00001", "00001", "01110", "00001", "00001", "11110"),
+    ("00010", "00110", "01010", "10010", "11111", "00010", "00010"),
+    ("11111", "10000", "10000", "11110", "00001", "00001", "11110"),
+    ("00110", "01000", "10000", "11110", "10001", "10001", "01110"),
+)
 MESSAGES = (
     "NEXT: GATHERER",
     "NEXT: BELT",
@@ -43,6 +52,12 @@ MESSAGES = (
     "THIS PAD NEEDS A BEND",
     "THIS PAD NEEDS A PLASTIC BIN",
     "THIS PAD NEEDS A STEEL BIN",
+    "Gatherer  /  Pulls scrap from the junk pile",
+    "Belt  /  Carries items east",
+    "Sorter  /  Separates plastic from steel",
+    "Bend  /  Turns items from southbound to eastbound",
+    "Plastic bin  /  Receives sorted plastic",
+    "Steel bin  /  Receives sorted steel",
 )
 
 
@@ -70,10 +85,10 @@ def draw_building(d: ImageDraw.ImageDraw, kind: int) -> None:
         line([(14, 16), (10, 7), (5, 11)], fill=9, width=3)
         line([(3, 12), (3, 16), (7, 16)], fill=14, width=2)
     elif kind in (3, 5):
-        rect((0, 10, 31, 21), fill=4)
-        rect((0, 12, 31, 19), fill=2)
+        west = 10 if kind == 5 else 0
+        rect((west, 10, 31, 21), fill=4)
+        rect((west, 12, 31, 19), fill=2)
         if kind == 5:
-            rect((0, 10, 14, 21), fill=1)
             rect((10, 0, 21, 20), fill=4)
             rect((12, 0, 19, 18), fill=2)
             line((15, 3, 15, 14), fill=9, width=2)
@@ -95,19 +110,50 @@ def draw_building(d: ImageDraw.ImageDraw, kind: int) -> None:
         d.text((10, 18), "P" if kind == 6 else "S", font=FONT, fill=10)
 
 
-def yard_tile(kind: int, item: int) -> Image.Image:
-    image, d = canvas((32, 32), 1)
+def ground_tile(seed: int, feature: str = "") -> Image.Image:
+    image, d = canvas((32, 32), 3)
+    rng = Random(seed)
+    for _ in range(8):
+        x, y = rng.randrange(32), rng.randrange(32)
+        d.line((x, y, x + rng.randrange(2, 8), y), fill=rng.choice((1, 7)))
+    for _ in range(23):
+        x, y = rng.randrange(32), rng.randrange(32)
+        d.point((x, y), fill=rng.choice((1, 7, 7)))
+    if feature == "rock":
+        d.ellipse((5, 17, 28, 25), fill=1)
+        d.polygon([(6, 22), (9, 14), (17, 9), (24, 12), (27, 21)], fill=4)
+        d.polygon([(9, 14), (17, 9), (24, 12), (16, 17), (11, 18)], fill=6)
+        d.line((16, 17, 16, 22), fill=2)
+        d.point(((3, 25), (28, 11), (29, 24)), fill=6)
+    if feature == "scrub":
+        for x, y in ((8, 19), (17, 23), (23, 13)):
+            d.ellipse((x - 4, y - 1, x + 5, y + 2), fill=1)
+            d.line(((x - 4, y - 5), (x, y), (x + 1, y - 8)), fill=11)
+            d.line(((x + 1, y), (x + 5, y - 4)), fill=12)
+            d.point((x - 2, y - 7), fill=7)
+    return image
+
+
+def yard_tile(kind: int, item: int = 0, *, blueprint: bool = False) -> Image.Image:
+    image = ground_tile(42)
+    d = ImageDraw.Draw(image)
+    d.fontmode = "1"
     rect = d.rectangle
     line = d.line
-    rect((0, 0, 31, 31), outline=2)
-    for x, y in ((3, 4), (28, 4), (3, 27), (28, 27)):
-        d.point((x, y), 3)
-    draw_building(d, kind % 8)
-    if kind >= 8:
-        pixels = np.asarray(image).copy()
-        pixels = np.choose(pixels, [1, 1, 2, 2, 3, 3, 3, 2, 3, 4, 5, 2, 3, 4, 4, 5])
-        image.putdata(pixels.ravel())
-        rect((1, 1, 30, 30), outline=4)
+    if blueprint:
+        remap = [1, 1, 2, 2, 4, 4, 4, 2, 4, 5, 5, 4, 5, 5, 5, 5]
+        ghost, ghost_draw = canvas((32, 32), 16)
+        draw_building(ghost_draw, kind)
+        pixels = np.asarray(ghost)
+        mask = pixels != 16
+        surface = np.asarray(image).copy()
+        surface[mask] = np.take(remap, pixels[mask])
+        image.putdata(surface.ravel())
+        for x, y in ((1, 1), (25, 1), (1, 25), (25, 25)):
+            d.line(((x, y + 5), (x, y), (x + 5, y)), fill=7)
+        return image
+
+    draw_building(d, kind)
     if item == 1:
         d.polygon([(12, 16), (15, 11), (20, 13), (21, 18), (16, 20)], fill=8, outline=0)
     elif item == 2:
@@ -127,21 +173,32 @@ def backdrop() -> Image.Image:
     d.text((241, 11), "STEEL", font=FONT, fill=14)
     d.text((288, 11), "/3", font=FONT, fill=14)
     d.line((16, 30, 303, 30), fill=5)
-    d.text((16, 33), "MATERIAL RECOVERY", font=FONT, fill=14)
-    d.text((224, 33), "BUILD PALETTE", font=FONT, fill=14)
-    d.line((215, 46, 215, 165), fill=4)
-    for slot, name in enumerate(TOOL_NAMES):
-        y = 46 + slot * 20
-        d.rectangle((224, y, 303, y + 19), fill=1, outline=2)
+    draw_field(image)
+    for slot in range(6):
+        x = 16 + slot * 48
+        d.rectangle((x, 161, x + 47, 184), fill=1, outline=2)
         icon, icon_draw = canvas((32, 32), 1)
         draw_building(icon_draw, slot + 2)
-        image.paste(icon.resize((16, 16), Image.Resampling.NEAREST), (228, y + 2))
-        if slot == 1:
-            d.line(((234, y + 8), (237, y + 10), (234, y + 12)), fill=9)
-        d.text((249, y + 3), name, font=FONT, fill=14)
-    d.line((16, 170, 303, 170), fill=4)
-    d.text((16, 176), "CLICK A TOOL, THEN CLICK ITS PAD", font=FONT, fill=14)
+        image.paste(icon.resize((24, 24), Image.Resampling.NEAREST), (x + 6, 161))
     return image
+
+
+def draw_field(image: Image.Image) -> None:
+    rocks = {(0, 0), (4, 0), (10, 1), (1, 2), (11, 3), (4, 4), (8, 4)}
+    scrub = {(2, 0), (7, 0), (11, 0), (0, 1), (9, 1), (0, 3), (3, 3), (1, 4), (10, 4)}
+    for row in range(5):
+        for column in range(12):
+            cell = (column, row)
+            feature = "rock" if cell in rocks else "scrub" if cell in scrub else ""
+            tile = ground_tile(row * 12 + column, feature)
+            if cell == (2, 2):
+                tile = yard_tile(1)
+            elif (row + column) % 2:
+                tile = tile.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            image.paste(
+                tile.resize((24, 24), Image.Resampling.NEAREST),
+                (16 + column * 24, 38 + row * 24),
+            )
 
 
 def encode(image: Image.Image) -> bytes:
@@ -150,23 +207,24 @@ def encode(image: Image.Image) -> bytes:
 
 
 def pack_art() -> None:
-    tiles = [
-        encode(yard_tile(kind, item).resize((24, 24), Image.Resampling.NEAREST))
-        for kind in range(16)
-        for item in range(4)
-    ]
+    tiles = [yard_tile(kind, item) for kind in range(2, 8) for item in range(4)]
+    tiles.extend(yard_tile(kind, blueprint=True) for kind in range(2, 8))
+    packed_tiles = [encode(tile.resize((24, 24), Image.Resampling.NEAREST)) for tile in tiles]
     messages = []
     for index, message in enumerate(MESSAGES):
-        image, d = canvas((192, 16))
-        colour = 8 if index >= 8 else (13 if index == 7 else 10)
+        image, d = canvas((288, 12))
+        colour = 8 if 8 <= index < 14 else (13 if index >= 7 else 10)
         d.text((0, 1), message, font=FONT, fill=colour)
         messages.append(encode(image))
     digits = []
-    for digit in range(4):
+    for rows in DIGIT_ROWS:
         image, d = canvas((8, 12))
-        d.text((0, -1), str(digit), font=FONT, fill=15)
+        for y, row in enumerate(rows, start=3):
+            for x, pixel in enumerate(row, start=1):
+                if pixel == "1":
+                    d.point((x, y), 15)
         digits.append(encode(image))
-    data = pack(">16H", *PALETTE) + encode(backdrop()) + b"".join(tiles + messages + digits)
+    data = pack(">16H", *PALETTE) + encode(backdrop()) + b"".join(packed_tiles + messages + digits)
     (ART / "tutorial.bin").write_bytes(data)
 
 

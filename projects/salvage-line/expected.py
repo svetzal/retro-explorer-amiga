@@ -13,6 +13,8 @@ def expected_memory(variant: str | None = None) -> dict[str, bytes]:
         "yard": bytes(pads),
         "bins": bytes([3, 3] if built else [0, 0]),
         "palette": bytes(palette),
+        "inventory": bytes([0] * 6 if built else [1, 6, 1, 1, 1, 1]),
+        "hover": bytes([4 if variant == "hover-tool" else 0]),
     }
 
 

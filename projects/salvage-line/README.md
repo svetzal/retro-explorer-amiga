@@ -11,7 +11,8 @@ automation game. The art study shows one production line.
 The owner wants more materials and a progression from small robots to
 androids. The [production design](production.md) describes that progression.
 
-The owner wants a building palette and a tighter view of the yard.
+The owner wants a field with dirt, small plants and rocks. The building
+palette uses icons and shows the parts left in the inventory.
 
 ## Open the graphics
 
@@ -42,10 +43,14 @@ uv run python projects/salvage-line/pack_art.py
 uv run python scripts/amiga.py run projects/salvage-line
 ```
 
-The tutorial supplies the parts. Click a tool in the build palette. Click
-its matching pad on the map to place it. The tool stays selected so you can
-place more of the same piece. The status line names the next piece, and a
-teal outline marks its pad. Start at the junk pile and connect the sorter.
+The tutorial supplies one gatherer, six straight belts, one sorter, one
+bend and one bin for each material. The number beside each icon shows how
+many are left. Move the pointer over an icon to see what the part does.
+
+Click an icon in the build palette. Click its matching pad to place one
+part. The part stays selected so you can place more of the same type. The
+status line names the next part, and a teal outline marks its pad. Start
+at the junk pile and connect the sorter.
 
 The sorter's east port sends plastic to the upper bin. Its south port sends
 steel through the bend to the lower bin. Deliver three items to each bin.
@@ -73,16 +78,19 @@ Close Amiberry to quit.
 uv run python scripts/amiga.py check projects/salvage-line
 uv run python scripts/amiga.py check projects/salvage-line --variant complete-line
 uv run python scripts/amiga.py check projects/salvage-line --variant wrong-tool
+uv run python scripts/amiga.py check projects/salvage-line --variant hover-tool
 uv run python scripts/amiga.py check projects/salvage-line --variant missing-bend
 ```
 
 The normal build starts with empty bins and no pieces on the pads.
-The complete-line test selects tools and places pieces through the same
-click handler as the game. It then runs a fixed number of production ticks.
+The complete-line test uses the same click handler as the game. It
+checks that repeat clicks on occupied pads use no extra stock. It then
+runs a fixed number of production ticks.
 
 The wrong-tool test selects a belt and clicks the gatherer pad. The pad
-must stay empty. The missing-bend control leaves out one piece. It must
-fail the complete-line check. The test builds do not send mouse input.
+must stay empty and the inventory must stay full. The hover test shows
+the sorter description without selecting it. The missing-bend control
+leaves out one piece. It must fail the complete-line check.
 
 ## Display sources
 
