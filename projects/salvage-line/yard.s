@@ -1,6 +1,5 @@
 ; The free yard shares the toolbar and counters with the tutorial.
 FREE_YARD_Y  equ 38
-PILE_CELL    equ 16
 NEXT_X       equ 160
 TURN_X       equ 112
 LIFT_X       equ 176
@@ -48,6 +47,15 @@ enter_yard:
 .rates:
         clr.b   (a0)+
         dbra    d0,.rates
+        lea     slots,a0
+        move.w  #3*YARD_CELLS-1,d0
+.slots:
+        clr.b   (a0)+
+        dbra    d0,.slots
+        move.l  #yard_buildings,line_buildings
+        move.l  #yard_facing,line_facing
+        move.w  #YARD_CELLS,grid_cells
+        move.w  #FREE_YARD_Y,line_y
         lea     yard_stock,a0
         lea     inventory,a1
         moveq   #TOOL_COUNT-1,d0
@@ -139,8 +147,10 @@ click_free_yard:
         lea     inventory,a0
         addq.b  #1,(a0,d1.w)
         clr.b   (a1,d0.w)
-        lea     yard_items,a0
+        lea     slots,a0
         clr.b   (a0,d0.w)
+        clr.b   SLOT_MIDDLE(a0,d0.w)
+        clr.b   SLOT_FRONT(a0,d0.w)
         lea     yard_blocked,a0
         clr.b   (a0,d0.w)
         lea     entry_wait,a0
@@ -162,7 +172,7 @@ yard_neighbour:
         bra.s   .edge
 .south:
         addq.w  #8,d0
-        cmpi.w  #YARD_CELLS,d0
+        cmp.w   grid_cells,d0
         bcs     .done
         bra.s   .edge
 .east:
@@ -202,151 +212,6 @@ yard_input:
         addq.w  #1,d2
 .mask:
         andi.w  #3,d2
-        rts
-
-; Each tick resolves every packet once. A packet can move into a cell that
-; another packet left in the same tick, so a full belt moves as one train.
-; yard_done marks a cell whose contents are final for this tick.
-advance_yard:
-    ifnd MOTION_DEMO
-    ifnd BACKLOG
-        cmpi.b  #GOAL,plastic_total
-        bne.s   .tick
-        cmpi.b  #GOAL,steel_total
-        bne.s   .tick
-        rts
-.tick:
-    endif
-    endif
-        bsr     tick_rates
-        move.l  a5,-(sp)
-        lea     yard_buildings,a0
-        lea     yard_facing,a1
-        lea     yard_items,a2
-        lea     yard_pending,a3
-        lea     yard_blocked,a4
-        lea     yard_done,a5
-        moveq   #YARD_CELLS-1,d7
-.prepare:
-        clr.b   (a4,d7.w)
-        move.b  (a2,d7.w),(a3,d7.w)
-        seq     (a5,d7.w)               ; an empty cell has nothing to move
-        bne.s   .prepared
-        cmpi.b  #2,(a0,d7.w)
-        bne.s   .prepared
-        move.w  d7,d0                   ; an empty gatherer pulls from behind
-        moveq   #0,d1
-        move.b  (a1,d7.w),d1
-        addq.w  #2,d1
-        bsr     yard_neighbour
-        cmpi.w  #PILE_CELL,d0
-        beq.s   .gather
-        st      (a4,d7.w)
-        bra.s   .prepared
-.gather:
-        move.b  #SCRAP,(a3,d7.w)
-        lea     cargo_entry,a6
-        move.b  #CARGO_CENTRE,(a6,d7.w)
-        lea     cargo_age,a6
-        clr.b   (a6,d7.w)
-.prepared:
-        dbra    d7,.prepare
-.pass:
-        moveq   #0,d3                   ; set when a pass resolves a cell
-        moveq   #YARD_CELLS-1,d7
-.cell:
-        tst.b   (a5,d7.w)
-        bne     .next
-        moveq   #0,d6
-        move.b  (a0,d7.w),d6
-        moveq   #0,d5
-        move.b  (a2,d7.w),d5
-        moveq   #0,d4
-        move.b  (a1,d7.w),d4
-        cmpi.b  #4,d6
-        bne.s   .output
-        move.b  sorter_output,d5
-        cmpi.b  #STEEL,d5
-        bne.s   .output
-        addq.w  #1,d4
-.output:
-        andi.w  #3,d4
-        move.w  d7,d0
-        move.w  d4,d1
-        bsr     yard_neighbour
-        tst.w   d0
-        bmi     .stalled
-        move.b  (a0,d0.w),d2
-        cmpi.b  #6,d2
-        beq.s   .plastic
-        cmpi.b  #7,d2
-        beq.s   .steel
-        cmpi.b  #3,d2
-        bcs     .stalled
-        cmpi.b  #5,d2
-        bhi     .stalled
-        cmpi.b  #4,d2
-        bne.s   .check_port
-        cmpi.b  #SCRAP,d5
-        bne     .stalled
-.check_port:
-        moveq   #0,d1
-        move.b  (a1,d0.w),d1
-        bsr     yard_input
-        eori.w  #2,d4
-        cmp.w   d4,d2
-        bne     .stalled
-        tst.b   (a3,d0.w)
-        beq.s   .free
-        tst.b   (a5,d0.w)
-        bne.s   .hold                   ; the next cell stays full: queue here
-        bra.s   .next                   ; decide after the next cell moves
-.free:
-        bsr     transfer_ready
-        bne.s   .hold
-        move.b  d5,(a3,d0.w)
-        lea     cargo_entry,a6
-        move.b  d4,(a6,d0.w)
-        lea     cargo_age,a6
-        clr.b   (a6,d0.w)
-        bra.s   .sent
-.plastic:
-        cmpi.b  #PLASTIC,d5
-        bne.s   .stalled
-        bsr     transfer_ready
-        bne.s   .hold
-        cmpi.b  #GOAL,plastic_total
-        bcc.s   .sent
-        addq.b  #1,plastic_total
-        bra.s   .sent
-.steel:
-        cmpi.b  #STEEL,d5
-        bne.s   .stalled
-        bsr     transfer_ready
-        bne.s   .hold
-        cmpi.b  #GOAL,steel_total
-        bcc.s   .sent
-        addq.b  #1,steel_total
-.sent:
-        clr.b   (a3,d7.w)
-        cmpi.b  #4,d6
-        bne.s   .hold
-        eori.b  #1,sorter_output
-        bra.s   .hold
-.stalled:
-        st      (a4,d7.w)
-.hold:
-        st      (a5,d7.w)
-        moveq   #1,d3
-.next:
-        dbra    d7,.cell
-        tst.b   d3
-        bne     .pass
-        moveq   #YARD_CELLS-1,d7
-.commit:
-        move.b  (a3,d7.w),(a2,d7.w)
-        dbra    d7,.commit
-        move.l  (sp)+,a5
         rts
 
 ; d0 = building type, d1 = orientation. Return tile index in d0.
@@ -478,13 +343,13 @@ test_free_yard:
         lea     test_layout,a6
     ifnd MOTION_DEMO
         bsr.s   test_route
-        moveq   #125,d0
+        move.w  #299,d0
 .tick:
         move.w  d0,-(sp)
         bsr     advance_line
         move.w  (sp)+,d0
         dbra    d0,.tick
-        rts
+        bra     clear_moved
     endif
 
 test_route:
@@ -523,6 +388,32 @@ test_click_cell:
         mulu.w  #TILE_SIZE,d1
         addi.w  #FREE_YARD_Y+12,d1
         bra     click_screen
+
+    ifd CARGO_COST
+; Time one erase and redraw of every item in raster lines, with the display
+; on. Start at line 32 so that a short run cannot pass line 255.
+measure_cargo:
+        lea     slots,a0
+        move.w  #3*YARD_CELLS-1,d0
+        moveq   #0,d1
+.count:
+        tst.b   (a0)+
+        beq.s   .empty
+        addq.w  #1,d1
+.empty:
+        dbra    d0,.count
+        move.w  d1,cost_stamps
+.line:
+        cmpi.b  #32,VHPOSR(a5)
+        bne.s   .line
+        bsr     erase_cargo
+        bsr     draw_cargo
+        moveq   #0,d0
+        move.b  VHPOSR(a5),d0
+        subi.w  #32,d0
+        move.w  d0,cost_lines
+        rts
+    endif
 
     ifd SOUTH_ROUTE
     ifnd MOTION_DEMO

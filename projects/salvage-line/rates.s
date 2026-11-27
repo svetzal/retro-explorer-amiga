@@ -1,11 +1,12 @@
-; Building rates. Each value is the number of production ticks between items.
+; Building rates and capacities. A rate is the number of steps between items.
 ; A building accepts one item per entry interval and sends one per exit
-; interval. It holds one item, so a slow entry backs up the belt behind it.
-; Belts and bends move one item each tick in and out.
+; interval. It holds no more items than its capacity, so a slow entry backs
+; up the belt behind it. A step is STEP_FRAMES frames. An item moves one
+; 8-pixel slot each step, so a belt cell of three slots holds three items.
 
         section code,CODE
 
-; Count every entry and exit wait down by one tick.
+; Count every entry and exit wait down by one step.
 tick_rates:
         lea     entry_wait,a6
         moveq   #2*YARD_CELLS-1,d0
@@ -40,9 +41,11 @@ transfer_ready:
 ; Index by building type: empty, junk, gatherer, belt, sorter, bend,
 ; plastic bin, steel bin and rock.
 entry_rates:
-        dc.b    0,0,0,1,3,1,1,1,0
+        dc.b    0,0,0,1,10,1,1,1,0
 exit_rates:
-        dc.b    0,0,2,1,1,1,0,0,0
+        dc.b    0,0,6,1,1,1,0,0,0
+capacity:
+        dc.b    0,0,1,3,1,3,2,2,0
         even
 
         section rate_state,BSS

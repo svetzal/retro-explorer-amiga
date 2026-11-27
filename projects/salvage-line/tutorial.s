@@ -3,8 +3,6 @@
 JOY0DAT     equ $00a
 CIAAPRA     equ $bfe001
 CELL_COUNT  equ 24
-GATHER_CELL equ 9
-SORTER_CELL equ 12
 BEND_CELL   equ 20
 GOAL        equ 3
 SCRAP       equ 1
@@ -172,89 +170,6 @@ place_piece:
 .wrong_tool:
         move.b  d1,placement_error
         st      redraw
-        rts
-
-; Process destinations before sources. Each new packet moves once per tick.
-advance_line:
-        tst.b   yard_mode
-        bne     advance_yard
-        cmpi.b  #GOAL,plastic_total
-        bne.s   .run
-        cmpi.b  #GOAL,steel_total
-        beq     .done
-.run:
-        bsr     tick_rates
-        lea     buildings,a0
-        lea     items,a1
-        lea     exits,a2
-        moveq   #CELL_COUNT-1,d7
-.cell:
-        move.b  (a1,d7.w),d1
-        beq   .next
-        move.b  (a0,d7.w),d2
-        cmpi.b  #6,d2
-        beq.s   .plastic_bin
-        cmpi.b  #7,d2
-        beq     .steel_bin
-        moveq   #0,d0
-        move.b  (a2,d7.w),d0
-        cmpi.b  #$ff,d0
-        beq     .next
-        cmpi.w  #SORTER_CELL,d7
-        bne.s   .transfer
-        move.b  sorter_output,d1
-        cmpi.b  #STEEL,d1
-        bne.s   .transfer
-        moveq   #BEND_CELL,d0
-.transfer:
-        tst.b   (a0,d0.w)
-        beq.s   .next
-        tst.b   (a1,d0.w)
-        bne.s   .next
-        bsr     transfer_ready
-        bne.s   .next
-        move.b  d1,(a1,d0.w)
-        clr.b   (a1,d7.w)
-        moveq   #2,d3                  ; west input
-        move.w  d0,d4
-        sub.w   d7,d4
-        cmpi.w  #1,d4
-        beq.s   .arrival
-        moveq   #3,d3                  ; north input on the steel bend
-.arrival:
-        lea     cargo_entry,a3
-        move.b  d3,(a3,d0.w)
-        lea     cargo_age,a3
-        clr.b   (a3,d0.w)
-        cmpi.w  #SORTER_CELL,d7
-        bne.s   .next
-        eori.b  #1,sorter_output
-        bra.s   .next
-.plastic_bin:
-        cmpi.b  #PLASTIC,d1
-        bne.s   .next
-        clr.b   (a1,d7.w)
-        cmpi.b  #GOAL,plastic_total
-        bcc.s   .next
-        addq.b  #1,plastic_total
-        bra.s   .next
-.steel_bin:
-        cmpi.b  #STEEL,d1
-        bne.s   .next
-        clr.b   (a1,d7.w)
-        cmpi.b  #GOAL,steel_total
-        bcc.s   .next
-        addq.b  #1,steel_total
-.next:
-        dbra    d7,.cell
-        tst.b   GATHER_CELL(a0)
-        beq.s   .done
-        tst.b   GATHER_CELL(a1)
-        bne     .done
-        move.b  #SCRAP,GATHER_CELL(a1)
-        move.b  #CARGO_CENTRE,cargo_entry+GATHER_CELL
-        clr.b   cargo_age+GATHER_CELL
-.done:
         rts
 
 ; Draw the yard, the recommended pad, the palette selection and the status.
@@ -550,9 +465,11 @@ test_line:
         bsr     click_screen              ; an occupied pad uses no more stock
         bra.s   .place
 .placed:
-        moveq   #63,d6
+        move.w  #199,d6
 .tick:
+        move.w  d6,-(sp)
         bsr     advance_line
+        move.w  (sp)+,d6
         dbra    d6,.tick
         rts
     endif
@@ -563,10 +480,6 @@ blueprint:
         dc.b    0,0,0,0,0,0,0,0
         dc.b    1,2,3,3,4,3,3,6
         dc.b    0,0,0,0,5,3,3,7
-exits:
-        dc.b    $ff,$ff,$ff,$ff,$ff,$ff,$ff,$ff
-        dc.b    $ff,10,11,12,13,14,15,$ff
-        dc.b    $ff,$ff,$ff,$ff,21,22,23,$ff
 pad_order:
         dc.b    9,10,11,12,13,14,15,20,21,22,23,-1
 target_colour:
@@ -595,7 +508,8 @@ inventory:
 hover_tool:
         dc.b    0
         even
-items:
+; Every tutorial part faces east. The steel bend turns south to east.
+tutorial_facing:
         dcb.b   CELL_COUNT,0
 mouse_x:
         dc.w    CURSOR_X
@@ -621,13 +535,17 @@ yard_buildings:
         dcb.b   YARD_CELLS,0
 yard_facing:
         dcb.b   YARD_CELLS,0
-yard_items:
-        dcb.b   YARD_CELLS,0
-yard_pending:
-        dcb.b   YARD_CELLS,0
+slots:
+        dcb.b   3*YARD_CELLS,0
 yard_blocked:
         dcb.b   YARD_CELLS,0
 yard_drawn:
         dcb.w   YARD_CELLS,-1
 yard_turn:
         dc.b    0
+        even
+; The cargo-cost build stores its measurement here.
+cost_lines:
+        dc.w    0
+cost_stamps:
+        dc.w    0

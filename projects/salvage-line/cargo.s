@@ -2,8 +2,7 @@
 CARGO_ROWS   equ 6
 CARGO_BYTES  equ PLANES*CARGO_ROWS*2
 CARGO_RECORD equ 4+CARGO_BYTES
-CARGO_CENTRE equ 4
-CARGO_HALF_TICK equ PRODUCTION_FRAMES/2
+CARGO_SLOTS  equ 3*YARD_CELLS
 
         section code,CODE
 
@@ -34,19 +33,15 @@ erase_cargo:
         rts
 
 draw_cargo:
-        lea     items,a6
-        moveq   #CELL_COUNT-1,d7
-        tst.b   yard_mode
-        beq.s   .start
-        lea     yard_items,a6
-        moveq   #YARD_CELLS-1,d7
-.start:
         lea     cargo_saved,a4
-.cell:
+        lea     slots,a6
+        move.w  #CARGO_SLOTS-1,d7
+.slot:
         moveq   #0,d5
         move.b  (a6,d7.w),d5
         beq     .next
         bsr     cargo_position
+        andi.w  #$7f,d5
         ; d0/d1 are the centre of the stamp. Find its top-left byte and bit.
         subq.w  #4,d0
         subq.w  #3,d1
@@ -92,95 +87,93 @@ draw_cargo:
         lea     PLANE_BYTES(a1),a1
         dbra    d4,.plane
 .next:
-        dbra    d7,.cell
+        dbra    d7,.slot
         move.l  a4,cargo_saved_end
         rts
 
-; During a tick a packet travels input -> centre -> output. At a stall it
-; stays at the output until a transfer starts it at the next cell's input.
-; d7 is the cell. Return screen coordinates in d0/d1, preserving d5.
+; A cell's path runs from its entry edge to the centre, then to its exit
+; edge. Slot centres sit 4, 12 and 20 pixels along it. A moved item lags
+; behind its slot and catches up by the next step, so it can start in the
+; previous cell. d7 = slot * YARD_CELLS + cell and d5 = slot contents.
+; Return screen coordinates in d0/d1. Preserve d5, d7, a4 and a6.
 cargo_position:
-        move.w  d7,d0
+        moveq   #0,d2
+        move.w  d7,d2
+        divu.w  #YARD_CELLS,d2
+        move.l  d2,d3
+        swap    d3                      ; d3 = cell, d2 = slot
+        lsl.w   #3,d2
+        addq.w  #4,d2
+        tst.b   d5
+        bpl.s   .centre
+        moveq   #0,d0
+        move.b  timer,d0
+        lea     cargo_lag,a0
+        move.b  (a0,d0.w),d0
+        sub.w   d0,d2
+.centre:
+        move.w  d3,d0
         andi.w  #7,d0
         mulu.w  #TILE_SIZE,d0
         addi.w  #YARD_X+TILE_SIZE/2,d0
-        move.w  d7,d1
+        move.w  d3,d1
         lsr.w   #3,d1
         mulu.w  #TILE_SIZE,d1
-        addi.w  #YARD_Y+TILE_SIZE/2,d1
-        tst.b   yard_mode
-        beq.s   .phase
-        addi.w  #FREE_YARD_Y-YARD_Y,d1
-.phase:
-        lea     cargo_age,a0
-        moveq   #0,d2
-        move.b  (a0,d7.w),d2
-        cmpi.w  #PRODUCTION_FRAMES,d2
-        bcc.s   .half
-        addq.b  #1,(a0,d7.w)
-.half:
-        cmpi.w  #CARGO_HALF_TICK,d2
-        bcc.s   .outgoing
-        lea     cargo_entry,a0
-        moveq   #0,d3
-        move.b  (a0,d7.w),d3
+        add.w   line_y,d1
+        addi.w  #TILE_SIZE/2,d1
+        cmpi.w  #TILE_SIZE/2,d2
+        bge.s   .outgoing
         neg.w   d2
-        addq.w  #CARGO_HALF_TICK,d2
+        addi.w  #TILE_SIZE/2,d2
+        lea     cargo_entry,a0
+        moveq   #0,d4
+        move.b  (a0,d3.w),d4
         bra.s   .offset
 .outgoing:
-        subq.w  #CARGO_HALF_TICK,d2
+        subi.w  #TILE_SIZE/2,d2
         bsr.s   cargo_output
 .offset:
-        ; 12 pixels in 8 frames using alternating one- and two-pixel steps.
-        move.w  d2,d4
-        lsr.w   #1,d4
-        add.w   d4,d2
-        add.w   d3,d3
+        add.w   d4,d4
         lea     cargo_vectors,a0
-        move.b  (a0,d3.w),d4
-        ext.w   d4
-        muls.w  d2,d4
-        add.w   d4,d0
-        move.b  1(a0,d3.w),d4
-        ext.w   d4
-        muls.w  d2,d4
-        add.w   d4,d1
+        move.b  (a0,d4.w),d3
+        ext.w   d3
+        muls.w  d2,d3
+        add.w   d3,d0
+        move.b  1(a0,d4.w),d3
+        ext.w   d3
+        muls.w  d2,d3
+        add.w   d3,d1
         rts
 
-; Return the outward port in d3. Bins stop packets at their centre.
+; d3 = cell, d5 = item. Return the exit direction in d4. Keep d0-d3.
 cargo_output:
-        moveq   #0,d3
-        lea     buildings,a0
-        tst.b   yard_mode
-        beq.s   .building
-        lea     yard_facing,a0
-        move.b  (a0,d7.w),d3
-        lea     yard_buildings,a0
-.building:
-        move.b  (a0,d7.w),d4
-        cmpi.b  #6,d4
-        bcc.s   .centre
-        cmpi.b  #4,d4
+        movea.l line_facing,a0
+        moveq   #0,d4
+        move.b  (a0,d3.w),d4
+        movea.l line_buildings,a0
+        cmpi.b  #4,(a0,d3.w)
         bne.s   .wrap
-        cmpi.b  #STEEL,sorter_output
+        cmpi.b  #STEEL,d5
+        beq.s   .right
+        cmpi.b  #STEEL|$80,d5
         bne.s   .wrap
-        addq.b  #1,d3
+.right:
+        addq.w  #1,d4
 .wrap:
-        andi.w  #3,d3
-        rts
-.centre:
-        moveq   #CARGO_CENTRE,d3
+        andi.w  #3,d4
         rts
 
 cargo_vectors:
-        dc.b    1,0,0,1,-1,0,0,-1,0,0
+        dc.b    1,0,0,1,-1,0,0,-1
+; Pixels behind the slot for each frame of a step (STEP_FRAMES entries).
+cargo_lag:
+        dc.b    8,6,5,3,2
+        even
 
         section cargo_state,BSS
 cargo_saved_end:
         ds.l    1
 cargo_saved:
-        ds.b    CARGO_RECORD*YARD_CELLS
+        ds.b    CARGO_RECORD*CARGO_SLOTS
 cargo_entry:
-        ds.b    YARD_CELLS
-cargo_age:
         ds.b    YARD_CELLS

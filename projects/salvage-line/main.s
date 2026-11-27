@@ -21,7 +21,7 @@ BPL1PTH  equ $0e0
 SPR0CTL  equ $142
 SPRCTL_STRIDE equ 8
 COLOR00  equ $180
-PRODUCTION_FRAMES equ 16
+STEP_FRAMES equ 5
 PLANES   equ 4
 PLANE_BYTES equ 8000
 
@@ -93,6 +93,9 @@ start:
         ; Let one full frame display before publishing the checkpoint.
         bsr     next_frame
         bsr     next_frame
+    ifd CARGO_COST
+        bsr     measure_cargo
+    endif
         lea     game_state,a0
         move.l  #1,CHECK+4.w
         move.l  a0,CHECK+8.w
@@ -111,7 +114,7 @@ start:
         bsr     erase_cargo
         bsr     read_mouse
         addq.b  #1,timer
-        cmpi.b  #PRODUCTION_FRAMES,timer
+        cmpi.b  #STEP_FRAMES,timer
         bcs.s   .draw
         clr.b   timer
         bsr     advance_line
@@ -146,6 +149,7 @@ paint_frame:
         include "yard.s"
         include "cargo.s"
         include "rates.s"
+        include "line.s"
 
         section display,DATA_C
 copper:

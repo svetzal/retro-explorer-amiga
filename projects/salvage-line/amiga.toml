@@ -28,11 +28,19 @@ hover = { at = "data", offset = 35, size = 1 }
 stage = { at = "data", offset = 74, size = 1 }
 free_yard = { at = "data", offset = 76, size = 40 }
 facing = { at = "data", offset = 116, size = 40 }
-gatherer_stall = { at = "data", offset = 253, size = 1 }
-# yard_items for the two cells in front of the sorter, and for the cell
-# after the gatherer, on the north route.
-sorter_queue = { at = "data", offset = 166, size = 2 }
-gatherer_queue = { at = "data", offset = 174, size = 1 }
+# yard_blocked starts at 276. This byte is the gatherer cell in the yard.
+gatherer_stall = { at = "data", offset = 293, size = 1 }
+# The slots start at 156: 40 back slots, 40 middle slots, 40 front slots.
+# On the north route, cells 10 and 11 feed the sorter. Cell 18 follows the
+# gatherer.
+sorter_queue_back = { at = "data", offset = 166, size = 2 }
+sorter_queue_middle = { at = "data", offset = 206, size = 2 }
+sorter_queue_front = { at = "data", offset = 246, size = 2 }
+gatherer_queue_back = { at = "data", offset = 174, size = 1 }
+gatherer_queue_middle = { at = "data", offset = 214, size = 1 }
+gatherer_queue_front = { at = "data", offset = 254, size = 1 }
+# Raster lines, then the number of items drawn (two words).
+cargo_cost = { at = "data", offset = 398, size = 4 }
 
 [variants.complete-line]
 defines = ["TEST_LINE"]
@@ -62,6 +70,10 @@ defines = ["TEST_LINE", "TEST_YARD", "STALLED_ROUTE"]
 
 [variants.backlog]
 defines = ["TEST_LINE", "TEST_YARD", "BACKLOG"]
+
+# A measurement, not a test: snapshot it and read cargo_cost.bin.
+[variants.cargo-cost]
+defines = ["TEST_LINE", "TEST_YARD", "BACKLOG", "CARGO_COST"]
 
 [variants.motion-demo]
 defines = ["TEST_YARD", "SOUTH_ROUTE", "MOTION_DEMO"]

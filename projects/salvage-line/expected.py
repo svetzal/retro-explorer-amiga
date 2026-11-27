@@ -33,8 +33,11 @@ def expected_free_yard(variant: str) -> dict[str, bytes]:
     queues = {}
     if variant == "backlog":
         # The gatherer sends faster than the sorter accepts. Scrap fills
-        # the belt in front of the sorter and the bend after the gatherer.
-        queues = {"sorter_queue": bytes([1, 1]), "gatherer_queue": bytes([1])}
+        # all three slots of the cells in front of the sorter and of the
+        # bend after the gatherer.
+        for slot in ("back", "middle", "front"):
+            queues[f"sorter_queue_{slot}"] = bytes([1, 1])
+            queues[f"gatherer_queue_{slot}"] = bytes([1])
     return {
         **queues,
         "stage": bytes([255]),

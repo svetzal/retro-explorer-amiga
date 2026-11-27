@@ -75,29 +75,34 @@ Click **Lift** to reclaim parts. Click a placed part to return it to stock.
 Any item on that part drops out of the line. Select a part to build again.
 Deliver three items to each bin to complete the yard.
 
-## Rates and queues
+## Rates, capacity and queues
 
-Each building has an entry rate and an exit rate. A building holds one
-item. It accepts a new item only when its entry rate allows it. It sends
-its item only when its exit rate allows it.
+Each building has an entry rate, an exit rate and a capacity. It accepts
+a new item only when its entry rate allows it and it has space. It sends
+an item only when its exit rate allows it.
 
-| Building | Entry | Exit |
-| --- | --- | --- |
-| Gatherer | From the junk pile | One item every 2 ticks |
-| Belt or bend | One item every tick | One item every tick |
-| Sorter | One item every 3 ticks | One item every tick |
-| Bin | One item every tick | None |
+The line moves in steps of 5 frames, 12 steps each second. Each cell has
+three 8-pixel slots along its path. An item moves one slot each step.
 
-A tick is 16 frames. A full belt moves as one train, one cell each tick.
-When the next building accepts items more slowly than they arrive, the
-items stop on the belt in a queue. When the queue reaches the building
-that supplies the belt, that building cannot send its item. The gatherer
-then stops until there is space. A queue is not a fault, so it shows no
-amber edge.
+| Building | Capacity | Entry | Exit |
+| --- | --- | --- | --- |
+| Gatherer | 1 | From the junk pile | One item every 6 steps |
+| Belt or bend | 3 | One item every step | One item every step |
+| Sorter | 1 | One item every 10 steps | One item every step |
+| Bin | 2 | One item every step | None |
 
-The gatherer sends faster than the sorter accepts. A single line
-from the gatherer to the sorter fills up, and the gatherer then waits
-for the sorter.
+A belt holds as many items as fit along it. When the items move freely,
+the gaps between them come from the rate of the building that supplies
+them. When the next building accepts items more slowly than they arrive,
+the items close up on the belt until all three slots are full. A full
+belt moves as one train, one slot each step.
+
+When the queue reaches the building that supplies the belt, that building
+cannot send its item. The gatherer then stops until there is space. A
+queue is not a fault, so it shows no amber edge.
+
+The sorter takes the scrap at its centre and sends it out as plastic or
+steel. A bin counts an item when the item reaches its centre.
 
 ## Preview the conveyor motion
 
@@ -157,8 +162,30 @@ route also reclaims a misplaced belt. The stalled route faces a belt the
 wrong way. It checks that the gatherer reports a stall.
 
 The backlog test builds the north route and runs it after both bins are
-full. Scrap must fill the two cells in front of the sorter and the bend
-after the gatherer. The gatherer must not show a stall.
+full. Scrap must fill all three slots of the two cells in front of the
+sorter and of the bend after the gatherer. The gatherer must not show a
+stall.
+
+## Drawing cost
+
+The CPU draws each item. It saves the pixels below the item, then restores
+them in the next frame. Measure the cost of this work with this command:
+
+```sh
+uv run python scripts/amiga.py snapshot projects/salvage-line --variant cargo-cost
+```
+
+The build fills the north route with a queue. It then times one restore
+and one redraw of every item against the raster beam, with the display on.
+The first word of `cargo_cost.bin` is the number of raster lines. The
+second word is the number of items.
+
+Measured in Amiberry on 2026-11-26: 11 items used 197 lines, about 18
+lines for each item. That is most of one frame. A line full of queues can
+hold many more items, so the drawing can take longer than one frame. The
+line then runs slower than 12 steps each second. The number of lines in
+one NTSC frame is not sourced in this project yet, so the exact limit is
+an open question.
 
 ## Display sources
 
