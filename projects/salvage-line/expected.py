@@ -27,6 +27,167 @@ def pointer_words(variant: str | None) -> bytes:
     return pos.to_bytes(2, "big") + ctl.to_bytes(2, "big")
 
 
+# --- The production line model -------------------------------------------
+# An independent model of the rules in README.md ("Rates, capacity and
+# queues", "Build your own line"). It resolves each cell after the cell
+# that it feeds, so a full belt moves as one train.
+EMPTY, JUNK, GATHERER, BELT, SORTER, BEND, PLASTIC_BIN, STEEL_BIN, ROCK = range(9)
+SCRAP, PLASTIC, STEEL = 1, 2, 3
+GOAL = 3
+MOVED = 0x80
+STALL = 0xFF  # the game sets a stall flag with st
+EAST, SOUTH, WEST, NORTH = range(4)
+GRID_WIDTH = 8
+SLOT_STRIDE = 40  # the game keeps 40 back, 40 middle and 40 front slots
+# The README table. A wait of n steps lets the next item through n steps on.
+CAPACITY = {GATHERER: 1, BELT: 3, SORTER: 1, BEND: 3, PLASTIC_BIN: 2, STEEL_BIN: 2}
+ENTRY = {BELT: 1, SORTER: 10, BEND: 1, PLASTIC_BIN: 1, STEEL_BIN: 1}
+EXIT = {GATHERER: 6, BELT: 1, SORTER: 1, BEND: 1}
+BIN_MATERIAL = {PLASTIC_BIN: PLASTIC, STEEL_BIN: STEEL}
+MACHINES = (BELT, SORTER, BEND)
+
+
+class Line:
+    def __init__(self, buildings: bytes, facing: bytes) -> None:
+        self.kind = list(buildings)
+        self.facing = list(facing)
+        self.cells = len(buildings)
+        self.back = [0] * self.cells
+        self.middle = [0] * self.cells
+        self.front = [0] * self.cells
+        self.entry_wait = [0] * self.cells
+        self.exit_wait = [0] * self.cells
+        self.stalled = [0] * self.cells
+        self.totals = {PLASTIC_BIN: 0, STEEL_BIN: 0}
+        self.sorter_output = PLASTIC
+
+    def neighbour(self, cell: int, direction: int) -> int | None:
+        column, row = cell % GRID_WIDTH, cell // GRID_WIDTH
+        column += (1, 0, -1, 0)[direction]
+        row += (0, 1, 0, -1)[direction]
+        if not 0 <= column < GRID_WIDTH or not 0 <= row < self.cells // GRID_WIDTH:
+            return None
+        return row * GRID_WIDTH + column
+
+    def input_side(self, cell: int) -> int:
+        """The side that a belt, sorter or bend takes items from."""
+        facing = self.facing[cell]
+        if self.kind[cell] != BEND:
+            return (facing + 2) % 4  # opposite the primary output
+        # A bend turns from the previous direction, or the next when mirrored.
+        return (facing + (1 if facing & 4 else -1)) % 4
+
+    def count(self, cell: int) -> int:
+        return sum(bool(s[cell]) for s in (self.back, self.middle, self.front))
+
+    def goal_met(self) -> bool:
+        return all(total == GOAL for total in self.totals.values())
+
+    def step(self, past_goal: bool = False) -> None:
+        for slots in (self.back, self.middle, self.front):
+            for cell in range(self.cells):
+                slots[cell] &= ~MOVED
+        if self.goal_met() and not past_goal:
+            return  # a stopped line has no item in motion
+        for waits in (self.entry_wait, self.exit_wait):
+            for cell in range(self.cells):
+                waits[cell] = max(0, waits[cell] - 1)
+        self.stalled = [0] * self.cells
+        self.done = [k not in CAPACITY for k in self.kind]
+        for cell in reversed(range(self.cells)):
+            self.resolve(cell, set())
+
+    def resolve(self, cell: int, waiting: set[int]) -> None:
+        if self.done[cell]:
+            return
+        kind = self.kind[cell]
+        if kind in BIN_MATERIAL:
+            if self.middle[cell]:
+                # A bin counts the item at its centre.
+                self.middle[cell] = 0
+                self.totals[kind] = min(GOAL, self.totals[kind] + 1)
+            self.close_up(cell)
+            self.done[cell] = True
+            return
+        if self.front[cell]:
+            self.send(cell, waiting)
+        self.close_up(cell)
+        if kind == GATHERER and self.count(cell) == 0:
+            pile = self.neighbour(cell, (self.facing[cell] + 2) % 4)
+            if pile is not None and self.kind[pile] == JUNK:
+                self.back[cell] = SCRAP | MOVED
+            else:
+                self.stalled[cell] = STALL
+        self.done[cell] = True
+
+    def send(self, cell: int, waiting: set[int]) -> None:
+        item = self.front[cell]
+        direction = self.facing[cell] % 4
+        if self.kind[cell] == SORTER and item == STEEL:
+            direction = (direction + 1) % 4  # steel leaves to the right
+        target = self.neighbour(cell, direction)
+        if not self.connects(target, direction, item):
+            self.stalled[cell] = STALL
+            return
+        if not self.done[target]:
+            if target in waiting:
+                return  # a closed loop holds its items
+            self.resolve(target, waiting | {cell})
+        if self.back[target] or self.count(target) >= CAPACITY[self.kind[target]]:
+            return  # a queue, not a fault
+        if self.exit_wait[cell] or self.entry_wait[target]:
+            return
+        self.exit_wait[cell] = EXIT[self.kind[cell]]
+        self.entry_wait[target] = ENTRY[self.kind[target]]
+        self.back[target] = item | MOVED
+        self.front[cell] = 0
+
+    def connects(self, target: int | None, direction: int, item: int) -> bool:
+        if target is None:
+            return False
+        kind = self.kind[target]
+        if kind in BIN_MATERIAL:
+            return BIN_MATERIAL[kind] == item
+        if kind not in MACHINES or (kind == SORTER and item != SCRAP):
+            return False
+        return self.input_side(target) == (direction + 2) % 4
+
+    def close_up(self, cell: int) -> None:
+        moves_up = self.kind[cell] not in BIN_MATERIAL and not self.front[cell]
+        if moves_up and self.middle[cell]:
+            item = self.middle[cell]
+            if self.kind[cell] == SORTER:
+                # Scrap leaves the centre sorted, plastic then steel.
+                item = self.sorter_output
+                self.sorter_output ^= PLASTIC ^ STEEL
+            self.front[cell] = item | MOVED
+            self.middle[cell] = 0
+        if not self.middle[cell] and self.back[cell]:
+            self.middle[cell] = self.back[cell] | MOVED
+            self.back[cell] = 0
+
+    def memory(self) -> dict[str, bytes]:
+        def padded(values: list[int]) -> bytes:
+            return bytes(values + [0] * (SLOT_STRIDE - self.cells))
+
+        return {
+            "slots": padded(self.back) + padded(self.middle) + padded(self.front),
+            "stalled": padded(self.stalled),
+            "bins": bytes([self.totals[PLASTIC_BIN], self.totals[STEEL_BIN]]),
+            "sorter_output": bytes([self.sorter_output]),
+        }
+
+
+def line_memory(
+    buildings: bytes, facing: bytes, steps: int, past_goal: bool = False
+) -> dict[str, bytes]:
+    """Run the model, then check it against the stated goals."""
+    line = Line(buildings, facing)
+    for _ in range(steps):
+        line.step(past_goal)
+    return line.memory()
+
+
 def expected_free_yard(variant: str) -> dict[str, bytes]:
     buildings = bytearray(40)
     facing = bytearray(40)
@@ -56,6 +217,11 @@ def expected_free_yard(variant: str) -> dict[str, bytes]:
             stock = [0, 1, 0, 0, 0, 0]
         active = 5
     stalled = variant == "stalled-route"
+    # The test builds the route, runs 300 steps, then clears the moved marks.
+    line = line_memory(bytes(buildings), bytes(facing), 300, variant == "backlog")
+    line["slots"] = bytes(b & ~MOVED & 0xFF for b in line["slots"])
+    if line["bins"] != bytes([0, 0] if stalled else [GOAL, GOAL]):
+        raise AssertionError(f"the model misses the goal: {line['bins']!r}")
     queues = {}
     if variant == "backlog":
         # The gatherer sends faster than the sorter accepts. Scrap fills
@@ -65,13 +231,13 @@ def expected_free_yard(variant: str) -> dict[str, bytes]:
             queues[f"sorter_queue_{slot}"] = bytes([1, 1])
             queues[f"gatherer_queue_{slot}"] = bytes([1])
     return {
+        **line,
         **queues,
         "stage": bytes([255]),
         "free_yard": bytes(buildings),
         "facing": bytes(facing),
         "inventory": bytes(stock),
         "palette": bytes([active, 0]),
-        "bins": bytes([0, 0] if stalled else [3, 3]),
         "gatherer_stall": bytes([255 if stalled else 0]),
     }
 
@@ -89,13 +255,17 @@ def expected_memory(variant: str | None = None) -> dict[str, bytes]:
     pads = [0] * 8 + [1, 2, 3, 3, 4, 3, 3, 6] + [0, 0, 0, 0, 5, 3, 3, 7]
     if not built:
         pads = [0] * 8 + [1] + [0] * 15
+    # The complete-line test places every pad, then runs 200 steps.
+    line = line_memory(bytes(pads), bytes(24), 200 if built else 0)
+    if built and line["bins"] != bytes([GOAL, GOAL]):
+        raise AssertionError(f"the model misses the goal: {line['bins']!r}")
     palette = [7, 0] if built else [0, 0]
     if variant == "wrong-tool":
         palette = [3, 2]
     return {
         **shown,
+        **line,
         "yard": bytes(pads),
-        "bins": bytes([3, 3] if built else [0, 0]),
         "palette": bytes(palette),
         "inventory": bytes([0] * 6 if built else [1, 6, 1, 1, 1, 1]),
         "hover": bytes([4 if variant == "hover-tool" else 0]),

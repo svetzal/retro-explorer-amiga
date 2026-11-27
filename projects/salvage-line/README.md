@@ -166,6 +166,25 @@ full. Scrap must fill all three slots of the two cells in front of the
 sorter and of the bend after the gatherer. The gatherer must not show a
 stall.
 
+### The line model
+
+[expected.py](expected.py) holds a model of the production line in Python.
+It follows the rules in [Rates, capacity and queues](#rates-capacity-and-queues)
+and the ports in [Build your own line](#build-your-own-line). It does not
+copy the assembly. The assembly resolves cells in repeated passes. The model
+resolves each cell after the cell that it feeds.
+
+Each test runs the model for the same number of steps as the game. The
+check then compares the full line state with the model:
+
+- every back, middle and front slot, with the moved mark,
+- the stall flag of each cell,
+- the totals of both bins,
+- the material that the sorter sends next.
+
+When you change a rule, change the README, the model and the game together.
+A test that disagrees with the model shows a fault in one of the three.
+
 ## Drawing cost
 
 The screen is an interleaved bitmap. Each row holds plane 0 to plane 3,

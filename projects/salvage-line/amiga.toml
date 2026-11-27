@@ -41,6 +41,10 @@ gatherer_queue_middle = { at = "data", offset = 214, size = 1 }
 gatherer_queue_front = { at = "data", offset = 254, size = 1 }
 # All 120 slots: back, middle, then front. Bit 7 marks an item that moved.
 slots = { at = "data", offset = 156, size = 120 }
+# The stall flags (yard_blocked), one for each cell.
+stalled = { at = "data", offset = 276, size = 40 }
+# The material that the sorter sends next.
+sorter_output = { at = "data", offset = 26, size = 1 }
 # Raster lines, then the number of items drawn (two words).
 cargo_cost = { at = "data", offset = 398, size = 4 }
 # The shown pointer sprite's SPR0POS and SPR0CTL words.
