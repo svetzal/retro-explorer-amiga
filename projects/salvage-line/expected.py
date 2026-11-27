@@ -674,35 +674,44 @@ def draw_item(ring: bytearray, x: int, y: int, item: int) -> None:
         for plane in range(4):
             at = (row * 4 + plane) * 4
             b = int.from_bytes(art[image + at : image + at + 4], "big") >> shift
-            a = int.from_bytes(art[image + ITEM_BYTES + at : image + ITEM_BYTES + at + 4], "big") >> shift
+            a = (
+                int.from_bytes(art[image + ITEM_BYTES + at : image + ITEM_BYTES + at + 4], "big")
+                >> shift
+            )
             spot = base + row * RING_ROW + plane * RING_PLANE
             c = int.from_bytes(ring[spot : spot + 4], "big")
             ring[spot : spot + 4] = ((a & b) | (~a & c & 0xFFFFFFFF)).to_bytes(4, "big")
 
 
+# Slot n holds tool n + 1 (tool IDs start at 2). key-turns: the belt (slot
+# 2, tool 3) turned 5 times, then the bend (slot 4, tool 5), which starts at
+# facing 0 and turns 5 times: 5 mod 8.
+KEY_PICKS = {"palette": bytes([5 + 1, 0])}
+KEY_TURNS = {"palette": bytes([4 + 1, 0]), "turn": bytes([5 % 8]), "stage": bytes([0xFF])}
+# Next Yard opens the world: its stock, no buildings, and not the yard.
+NEXT_WORLD = {"inventory": bytes(WORLD_STOCK), "buildings": bytes(2), "stage": bytes([0])}
+
+WORLD_AND_KEY_VARIANTS = {
+    ("world", "wrong-seed"): lambda data: {"world": generate_world()},
+    ("world-pan", "shared-edges", "wrong-delay", "no-wrap"): lambda data: expected_world_view(
+        data, pan_views()
+    ),
+    ("world-keys", "no-clamp"): lambda data: expected_world_view(data, key_views()),
+    ("key-picks",): lambda data: KEY_PICKS,
+    ("key-turns", "no-edge"): lambda data: KEY_TURNS,
+    ("next-world",): lambda data: NEXT_WORLD,
+    ("world-start",): lambda data: {"inventory": bytes(WORLD_STOCK)},
+    ("world-build", "world-goal"): lambda data: expected_world_build(),
+    ("world-build-view", "no-pending"): expected_world_build_view,
+    ("world-cargo", "cargo-low"): lambda data: expected_world_build_view(data, cargo=True),
+}
+
+
 def view_and_key_memory(variant: str | None, data: int) -> dict[str, bytes] | None:
     """The world and key variants, or None for the others."""
-    if variant in ("world", "wrong-seed"):
-        return {"world": generate_world()}
-    if variant in ("world-pan", "shared-edges", "wrong-delay", "no-wrap"):
-        return expected_world_view(data, pan_views())
-    if variant == "key-picks":
-        # Slot n holds tool n + 1 (tool IDs start at 2).
-        return {"palette": bytes([5 + 1, 0])}
-    if variant in ("key-turns", "no-edge"):
-        # Belt (slot 2, tool 3) turned 5 times: 5 mod 4. Then the bend (slot
-        # 4, tool 5); a new tool starts at facing 0. 5 turns: 5 mod 8.
-        return {"palette": bytes([4 + 1, 0]), "turn": bytes([5 % 8]), "stage": bytes([0xFF])}
-    if variant == "world-start":
-        return {"inventory": bytes(WORLD_STOCK)}  # the world, with its own stock
-    if variant in ("world-build", "world-goal"):
-        return expected_world_build()
-    if variant in ("world-build-view", "no-pending"):
-        return expected_world_build_view(data)
-    if variant in ("world-cargo", "cargo-low"):
-        return expected_world_build_view(data, cargo=True)
-    if variant in ("world-keys", "no-clamp"):
-        return expected_world_view(data, key_views())
+    for names, memory in WORLD_AND_KEY_VARIANTS.items():
+        if variant in names:
+            return memory(data)
     return None
 
 

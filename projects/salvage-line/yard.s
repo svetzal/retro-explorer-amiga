@@ -24,11 +24,7 @@ try_next_yard:
         bcs     .done
         cmpi.w  #TOOL_Y+TOOL_HEIGHT,d1
         bcc     .done
-    ifd WORLD_VIEW
-        bra     enter_world             ; the world, behind a build switch
-    else
-        bra.s   enter_yard
-    endif
+        bra     enter_world             ; the world replaces the second yard
 .done:
         rts
 
@@ -332,9 +328,7 @@ test_free_yard:
     ifd MOTION_DEMO
         bsr     enter_yard
     else
-        move.w  #NEXT_X+8,d0
-        move.w  #TOOL_Y+8,d1
-        bsr     click_screen
+        bsr     enter_yard              ; the yard is now a test bed only
     ifd SOUTH_ROUTE
         lea     misplaced_belt,a6
         bsr.s   test_route

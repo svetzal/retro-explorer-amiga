@@ -58,23 +58,21 @@ progress toward three items in each bin. Close Amiberry to quit.
 
 ## Build your own line
 
-When both tutorial bins show 3/3, click **Next Yard**. The second yard
-starts with a junk pile, fixed bins and rocks inside the build area.
-You get one gatherer, one sorter, six belts and five bends.
-
-Select a part from the palette, or press its number key (1 to 4). Click
-**Turn** or press R to change its direction.
-The preview shows the part and its ports. Click open ground to place
-the part. Bends cycle through both shapes.
+When both tutorial bins show 3/3, click **Next Yard**. The world opens: a
+large map with rare junk piles and rocks. Hold W, A, S or D to move the
+view. Find a pile, then build a line beside it. The controls are in
+"Build in the world" below.
 
 Place the gatherer with its back to the junk pile. The sorter takes scrap
 from behind. Its front port sends plastic, and its right port sends steel.
-Connect these ports to the matching bins. Amber edges mark machines with
-an incompatible or missing connection.
+Connect these ports to a plastic bin and a steel bin. You place the bins
+too. The world has no goal: the line runs until you change it.
 
-Click **Lift** to reclaim parts. Click a placed part to return it to stock.
-Any item on that part drops out of the line. Select a part to build again.
-Deliver three items to each bin to complete the yard.
+The second yard is no longer in the game. Its checks (`north-route`,
+`south-route`, `stalled-route`, `lift-middle`, `backlog` and the display
+checks that use its routes) still use it as a test bed. In that yard, 1 to
+4 pick a part and R turns it, and amber edges mark a machine with a wrong
+or missing connection. The world does not show amber edges yet.
 
 ## The world
 
@@ -118,8 +116,8 @@ is rows 144 to 199 of the screen bitmap, and it does not move.
 - The ground tiles come from a hash of each cell, so the world needs no
   memory for them. Scrub grows in about one cell of eight.
 
-Build the `world-view` variant to try it. In that build, Next Yard opens
-the world instead of the second yard. Hold W, A, S or D to move the view.
+After the tutorial, Next Yard opens the world. Hold W, A, S or D to move
+the view.
 
 ### Build in the world
 
@@ -139,9 +137,9 @@ The line runs as in the yards, with no goal: it never stops, and each bin
 counts up to 255. The bin totals do not show yet.
 [worldplay.s](worldplay.s) holds the world clicks and the HUD.
 
-The moving items are drawn into the ring of the hidden buffer, in world
-pixels, in the order of the smooth-scrolling guide: restore, then the new
-tiles, then save and draw. Only items that touch the view are drawn. An
+The moving items are drawn in world pixels into the ring of the hidden
+buffer. The order is from the smooth-scrolling guide: restore, then the
+new tiles, then save and draw. Only items that touch the view are drawn. An
 item that crosses ring row 167 is two blits, because the display reads
 the rows after the wrap from ring row 0. No check covers that split yet.
 
@@ -149,6 +147,9 @@ A changed cell goes into a short list in each buffer. Each buffer draws
 the cell again in its next picture, if the cell is in its view. A cell out
 of view gets its building when it comes into view, because the edge draw
 reads the building map first.
+
+The `next-world` check completes the tutorial and clicks **Next Yard**.
+The world must open, with its own stock and an empty building list.
 
 The `world-build` check builds the tutorial line beside the pile at world
 cell (89, 72) with clicks, as a player does. It also places a spare belt,
@@ -172,11 +173,11 @@ guide describes. The view moves 2 pixels for each frame since the last
 picture, so its speed stays the same when a picture takes two frames. The
 view stays inside the world.
 
-```sh
-uv run python scripts/amiga.py run projects/salvage-line --variant world-view
-```
+To go to the world with no tutorial, run the `world-start` variant:
 
-The `world-start` variant starts in the world, with no tutorial.
+```sh
+uv run python scripts/amiga.py run projects/salvage-line --variant world-start
+```
 
 Person-run result: the owner held W, A, S and D in the `world-start`
 build in Amiberry 8.5.0, on the host keyboard. The view moved smoothly in

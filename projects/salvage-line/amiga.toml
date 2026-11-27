@@ -187,14 +187,15 @@ defines = ["KEY_PRESS_TEST", "KEY_TEST", "KEY_TURNS"]
 defines = ["KEY_PRESS_TEST", "KEY_TEST", "KEY_TURNS", "NO_EDGE"]
 control = true
 
-# The world view in play, behind a build switch: Next Yard opens the world.
-[variants.world-view]
-defines = ["WORLD_VIEW"]
+# Complete the tutorial, then click Next Yard: the world opens, with its
+# stock and an empty building list.
+[variants.next-world]
+defines = ["TEST_LINE", "NEXT_WORLD"]
 
 # To try the world: start in it, with no tutorial. Its check confirms only
 # that the world stock is in place.
 [variants.world-start]
-defines = ["WORLD_VIEW", "WORLD_START"]
+defines = ["WORLD_START"]
 
 # Build the tutorial line beside the world pile at cell (89, 72) with
 # clicks, place and lift a spare belt, then run 300 steps. The list, the

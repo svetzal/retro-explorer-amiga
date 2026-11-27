@@ -113,6 +113,11 @@ start:
     ifd TEST_LINE
         bsr     test_line
     endif
+    ifd NEXT_WORLD
+        move.w  #NEXT_X+8,d0        ; for the check only: click Next Yard
+        move.w  #TOOL_Y+8,d1
+        bsr     click_screen
+    endif
     ifd TEST_YARD
         bsr     test_free_yard
     endif
