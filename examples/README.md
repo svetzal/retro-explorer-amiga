@@ -31,6 +31,7 @@ Each example README gives the commands for that example.
 | Move objects over a background | [blitter-objects](blitter-objects/README.md) | `a500` | Owns the blitter, then saves, draws and restores 20 masked objects in a hidden bitmap. Two Copper lists switch at the frame wrap, so there is no flicker. Variants: single buffer, separate planes. |
 | Show hardware sprites over a playfield | [hardware-sprites](hardware-sprites/README.md) | `a500` | Sprites over four planes: position, colour pairs, reuse down the screen, an attached 15-colour pair, null sprites and `BPLCON2` priority. No movement or input. |
 | Keep the simulation at real time | [real-time-simulation](real-time-simulation/README.md) | `a500` | A vertical blank server counts frames and causes a software interrupt that runs the step. Each picture copies a consistent snapshot. Pictures of about 2.4 frames keep 120 steps in 600 frames. No input. |
+| Read held keys and key presses | [keyboard-matrix](keyboard-matrix/README.md) | `a500` | Under `Forbid`, with a VERTB server running, the main loop polls keyboard.device `KBD_READMATRIX` once a frame. It decodes a held-key bitmap (WASD) and a queue of new presses (1–6, R). Variants: `bands` (colour bands for a person), `input-handler` (comparison). |
 
 A result on one emulator configuration does not establish another model or
 physical hardware. Each example names its own targets and the procedure that

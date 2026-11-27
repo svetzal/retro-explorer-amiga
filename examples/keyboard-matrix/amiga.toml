@@ -1,0 +1,64 @@
+# Settings for scripts/amiga.py. Paths are relative to this folder.
+source = "main.s"
+cpu = "68000"
+
+# Copied from the target tables in guidance/starter/toolchain.md.
+[targets.a500]
+model = "A500"
+kickstart = ["kick13"]
+video = "ntsc"
+cpu = "68000"
+chipset = "ocs"
+chip_kib = 512
+slow_kib = 512
+fast_kib = 0
+
+[check]
+checkpoint = 1
+seconds = 60
+
+# The program writes the address of its result block at $108.
+[check.memory]
+polls = { at = "data", size = 2 }
+errors = { at = "data", offset = 2, size = 2 }
+not_quick = { at = "data", offset = 4, size = 2 }
+last_error = { at = "data", offset = 6, size = 1 }
+open_error = { at = "data", offset = 7, size = 1 }
+actual = { at = "data", offset = 8, size = 4 }
+disp_open = { at = "data", offset = 12, size = 4 }
+disp_loop = { at = "data", offset = 16, size = 4 }
+disp_close = { at = "data", offset = 20, size = 4 }
+max_lines = { at = "data", offset = 24, size = 2 }
+drops = { at = "data", offset = 26, size = 2 }
+matrix_or = { at = "data", offset = 28, size = 13 }
+held_log = { at = "data", offset = 42, size = 12 }
+press_log = { at = "data", offset = 54, size = 32 }
+nlog = { at = "data", offset = 86, size = 2 }
+handler_calls = { at = "data", offset = 88, size = 4 }
+hand_error = { at = "data", offset = 92, size = 1 }
+
+# The keys as colour bands, for a person with `run`. It never ends. Its
+# check shows that the bands render (all dark with no keys).
+[variants.bands]
+defines = ["BANDS"]
+
+# The comparison: an input.device handler under the same Forbid.
+[variants.input-handler]
+defines = ["INPUT_HANDLER"]
+
+# Failure controls: each check must FAIL.
+[variants.badlen]
+defines = ["BADLEN"]
+control = true
+
+[variants.wrongbit]
+defines = ["WRONGBIT"]
+control = true
+
+[variants.permit]
+defines = ["PERMIT_CTL"]
+control = true
+
+[variants.input-handler-permit]
+defines = ["INPUT_HANDLER", "PERMIT_CTL"]
+control = true
