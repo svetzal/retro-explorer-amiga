@@ -502,7 +502,7 @@ def pan_views() -> list[tuple[int, int]]:
 # The keys test: synthetic held keys for each picture, with no counted
 # frames, so each picture pans SCROLL_SPEED pixels. The view stays inside
 # the world.
-SCROLL_SPEED = 2
+SCROLL_SPEED = 3
 VIEW_MAX = (WORLD_SIZE * TILE - VIEW[0], WORLD_SIZE * TILE - VIEW[1])
 KEY_SCRIPT = [(4, "SD"), (30, "WA"), (20, "A"), (10, "S"), (2, "")]
 KEY_STEP = {"W": (0, -1), "A": (-1, 0), "S": (0, 1), "D": (1, 0)}

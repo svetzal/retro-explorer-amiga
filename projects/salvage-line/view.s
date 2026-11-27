@@ -37,7 +37,7 @@ WORLD_TILE  equ 2*PLANES*TILE_SIZE*4    ; two copies of 24 rows x 4 planes x 2 w
 WORLD_PIXELS equ WORLD_SIZE*TILE_SIZE
 VIEW_MAX_X  equ WORLD_PIXELS-VIEW_WIDTH
 VIEW_MAX_Y  equ WORLD_PIXELS-VIEW_HEIGHT
-SCROLL_SPEED equ 2                      ; pixels for each frame
+SCROLL_SPEED equ 3                      ; pixels for each frame
 MAX_PAN_FRAMES equ 4
 
 ; More fields of a display buffer (main.s BUF_*).

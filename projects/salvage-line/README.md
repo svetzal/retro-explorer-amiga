@@ -197,7 +197,7 @@ item one row low. It must fail.
 
 The keys come from keyboard.device `KBD_READMATRIX`, read once for each
 picture inside the state hold ([keys.s](keys.s)), as the keyboard input
-guide describes. The view moves 2 pixels for each frame since the last
+guide describes. The view moves 3 pixels for each frame since the last
 picture, so its speed stays the same when a picture takes two frames. The
 view stays inside the world.
 
