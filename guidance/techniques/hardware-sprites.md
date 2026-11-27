@@ -138,7 +138,7 @@ general rule is the start of the display window (`node00B2`). Only the
 | Colours | 3 and transparent, or 15 for an attached pair (2 channels) | `node00D0`, `node00C6`; check |
 | Colour registers | 17–31, free with four planes or fewer | `node0095`; deduction |
 | Reuse | Lower on the screen only, one empty line between uses | `node00C4`; check |
-| Fetch start | `DDFSTRT` `$38` keeps all 8; earlier loses sprites | `node0085`; measured |
+| Fetch start | `DDFSTRT` `$38` keeps all 8; `$30` keeps 0–5 only | `node0085`, `node0089`; check |
 | Pointer | Sprite 0 under Intuition | RKM `node0392` |
 | Priority | Fixed between sprites; four groups against the playfield | `node0156`, `node0159`; check |
 
@@ -228,13 +228,18 @@ sprites.
   is lost. The variant `gap0` passes and the control `gap0-mark` fails. Our
   deduction from `node00C8`: the lost row is then read as the next control
   words, which can make a stray sprite.
-- **An early data fetch.** Measured result with `DDFSTRT` `$30` and four
-  planes: on every second line, the attached pair 6+7 showed the colour of
-  sprite 6 only. Sprite 7 lost its data on those lines. Run
-  `uv run python scripts/amiga.py snapshot examples/hardware-sprites --variant ddf30`
-  and read lines 134–141 of `screen.png`. No check covers it. The
-  playfield also moves 16 pixels to the left, so the holes do not stay
-  under the sprites.
+- **An early data fetch.** `DDFSTRT` `$30` "will disable sprite 7"
+  (`node0089`). Measured result with `DDFSTRT` `$30` and four planes, on
+  `a500` in Amiberry 8.5.0: sprites 0–5 show correctly, sprite 6 shows
+  wrong data and sprite 7 shows nothing. The
+  [ring-scroll](../../examples/ring-scroll/README.md) `sprites` variant
+  checks it. Its controls `sprites-off`, `sprite6-correct` and
+  `sprites-ddf38-band7` fail, and its variant `sprites-ddf38` passes the
+  same test at `$38`. The code obeys the check, not `node0089`: with this
+  fetch start, use sprites 0–5 only. Read
+  [smooth scrolling](smooth-scrolling.md#sprites-and-the-early-fetch).
+  This example's `ddf30` snapshot is not a clean test: its plane pointers
+  do not start 2 bytes early, so the playfield moves 16 pixels to the left.
 - **A Copper macro named `MOVE`.** vasm then reads each `move` instruction
   as the macro. Name Copper macros `CMOVE` and `CWAIT`.
 
@@ -250,14 +255,15 @@ attached colour and the priority of band B.
 Ten failure controls must fail. The example README lists them.
 
 The check is a fact about Amiberry 8.5.0, not a physical Amiga. It covers
-only `DIWSTRT` `$2c81` and `DDFSTRT` `$38`.
+only `DIWSTRT` `$2c81` and `DDFSTRT` `$38`. The ring-scroll check covers
+`DDFSTRT` `$30`.
 
 ## Open questions
 
 - **Blitter cost per line.** 8 sprites cost a D-only blit about 25 colour
   clocks on each line, but the source gives 16 slots. A cycle-exact trace
   or a physical machine would settle it.
-- **`DDFSTRT` `$30` on a physical Amiga.** Which sprites does it lose, and
-  how? Figure 6-9 shows sprite 7 nearest the fetch. A physical machine or a
-  check that isolates each sprite would settle it.
+- **`DDFSTRT` `$30` on a physical Amiga.** In Amiberry, sprite 6 shows
+  wrong data and sprite 7 shows nothing (ring-scroll check). `node0089`
+  names only sprite 7. A physical A500 would settle the conflict.
 - **Other display windows.** Only `DIWSTRT` `$2c81` is measured.

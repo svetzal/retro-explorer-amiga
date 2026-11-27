@@ -1,0 +1,103 @@
+# Settings for scripts/amiga.py. Paths are relative to this folder.
+source = "main.s"
+cpu = "68000"
+
+# Copied from the target tables in guidance/starter/toolchain.md.
+[targets.a500]
+model = "A500"
+kickstart = ["kick13"]
+video = "ntsc"
+cpu = "68000"
+chipset = "ocs"
+chip_kib = 512
+slow_kib = 512
+fast_kib = 0
+
+[check]
+checkpoint = 1
+seconds = 60
+
+# The program writes the address of its result block at $108.
+# final: X0, Y0, BPLCON1 and the wrap WAIT word of the shown list.
+# costs: measurement only (README), not compared.
+[check.memory]
+final = { at = "data", offset = 0, size = 8 }
+costs = { at = "data", offset = 8, size = 20 }
+
+# The variations. Each check must PASS.
+[variants.odd]
+defines = ["ODD"]
+
+[variants.far]
+defines = ["FAR"]
+
+[variants.cargo]
+defines = ["CARGO"]
+
+[variants.cargo-odd]
+defines = ["CARGO", "ODD"]
+
+[variants.sprites]
+defines = ["SPRITES"]
+
+# The same sprite test with the normal fetch start $38. Only the HUD
+# bands 0-6 are checked: the view is not set up for $38.
+[variants.sprites-ddf38]
+defines = ["SPRITES", "S6_OK", "DDF38"]
+
+# Measurement: the bench with BLTPRI on. Its check also passes.
+[variants.hog]
+defines = ["HOG"]
+
+# Failure controls: each check must FAIL.
+[variants.no-right-edge]
+defines = ["NO_RIGHT_EDGE"]
+control = true
+
+[variants.shared-state]
+defines = ["SHARED_STATE"]
+control = true
+
+[variants.wrong-dir]
+defines = ["WRONG_DIR"]
+control = true
+
+[variants.pf1-only]
+defines = ["PF1_ONLY"]
+control = true
+
+[variants.no-wrap]
+defines = ["NO_WRAP"]
+control = true
+
+[variants.hud-scroll]
+defines = ["HUD_SCROLL"]
+control = true
+
+[variants.hud-delay]
+defines = ["HUD_DELAY"]
+control = true
+
+[variants.cargo-no-clip]
+defines = ["CARGO", "NO_CLIP"]
+control = true
+
+[variants.cargo-restore-late]
+defines = ["CARGO", "RESTORE_LATE"]
+control = true
+
+[variants.cargo-no-restore]
+defines = ["CARGO", "NO_RESTORE"]
+control = true
+
+[variants.sprites-off]
+defines = ["SPRITES", "NO_SPREN"]
+control = true
+
+[variants.sprite6-correct]
+defines = ["SPRITES", "S6_OK"]
+control = true
+
+[variants.sprites-ddf38-band7]
+defines = ["SPRITES", "DDF38"]
+control = true
