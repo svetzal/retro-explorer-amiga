@@ -136,9 +136,14 @@ kind.
 - Click **Lift**, then click a building to return it to stock.
 
 The line runs as in the yards, with no goal: it never stops, and each bin
-counts up to 255. Moving items are not drawn in the world yet, and the
-bin totals do not show yet. [worldplay.s](worldplay.s) holds the world
-clicks and the HUD.
+counts up to 255. The bin totals do not show yet.
+[worldplay.s](worldplay.s) holds the world clicks and the HUD.
+
+The moving items are drawn into the ring of the hidden buffer, in world
+pixels, in the order of the smooth-scrolling guide: restore, then the new
+tiles, then save and draw. Only items that touch the view are drawn. An
+item that crosses ring row 167 is two blits, because the display reads
+the rows after the wrap from ring row 0. No check covers that split yet.
 
 A changed cell goes into a short list in each buffer. Each buffer draws
 the cell again in its next picture, if the cell is in its view. A cell out
@@ -155,6 +160,11 @@ rings must agree with the model. These controls must fail:
 - `world-goal` keeps the tutorial goal, so the line stops at 3 items in
   each bin.
 - `no-pending` does not draw the changed cells again.
+
+The `world-cargo` check runs the line for 300 steps after the build, then
+draws two pictures. Both rings must show each item, cookie-cut over the
+buildings, where the model puts it. The `cargo-low` control draws each
+item one row low. It must fail.
 
 The keys come from keyboard.device `KBD_READMATRIX`, read once for each
 picture inside the state hold ([keys.s](keys.s)), as the keyboard input
@@ -376,8 +386,10 @@ and one redraw of every item against the raster beam, with the display on.
 The first word of `cargo_cost.bin` is the number of raster lines. The
 second word is the number of items.
 
-Measured in Amiberry on 2026-11-26: 11 items used 66 lines, about 6 lines
-for each item. Before the building list, the same 11 items used 75 lines.
+Measured in Amiberry on 2026-11-27: 11 items used 69 lines, about 6 lines
+for each item. The world's cargo code (a size for each part, one call for
+each part) added 3 lines. Before that it was 66 lines, and before the
+building list, 75 lines.
 The CPU method used 197 lines. An NTSC
 frame has lines 0 to 262 (Hardware Reference Manual, node0053), so the
 cargo uses less than a third of a frame.

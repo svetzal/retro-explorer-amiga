@@ -63,6 +63,8 @@ class Line:
         self.exit_wait = [0] * self.cells
         self.stalled = [0] * self.cells
         self.totals = {PLASTIC_BIN: 0, STEEL_BIN: 0}
+        # The side that each building's last item came in from.
+        self.entry_dir = [0] * self.cells
         self.sorter_output = PLASTIC
 
     def neighbour(self, cell: int, direction: int) -> int | None:
@@ -121,6 +123,7 @@ class Line:
             pile = self.neighbour(cell, (self.facing[cell] + 2) % 4)
             if pile is not None and self.kind[pile] == JUNK:
                 self.back[cell] = SCRAP | MOVED
+                self.entry_dir[cell] = (self.facing[cell] + 2) % 4
             else:
                 self.stalled[cell] = STALL
         self.done[cell] = True
@@ -145,6 +148,7 @@ class Line:
         self.exit_wait[cell] = EXIT[self.kind[cell]]
         self.entry_wait[target] = ENTRY[self.kind[target]]
         self.back[target] = item | MOVED
+        self.entry_dir[target] = (direction + 2) % 4
         self.front[cell] = 0
 
     def connects(self, target: int | None, direction: int, item: int) -> bool:
@@ -610,10 +614,70 @@ def expected_world_build() -> dict[str, bytes]:
     }
 
 
-def expected_world_build_view(data: int) -> dict[str, bytes]:
+def expected_world_build_view(data: int, cargo: bool = False) -> dict[str, bytes]:
     tiles = {world_cell(c): BUILDING_TILES[BUILD_KINDS[c]] for c in BUILD_ORDER}
     changed = set(tiles) | {world_cell(BUILD_SPARE)}
-    return expected_world_view(data, [BUILD_VIEW] * 4, (2, tiles, changed))
+    pictures = 6 if cargo else 4
+    memory = expected_world_view(data, [BUILD_VIEW] * pictures, (2, tiles, changed))
+    if cargo:
+        line = run_line(bytes(BUILD_KINDS), bytes(len(BUILD_KINDS)), 300, world=True)
+        for name in ("ring0", "ring1"):
+            ring = bytearray(memory[name])
+            for x, y, item in line_items(line):
+                draw_item(ring, x, y, item)
+            memory[name] = bytes(ring)
+    return memory
+
+
+# Items on the line (cargo.s), from the request for the drawing: a slot's
+# item sits 4, 12 or 20 pixels along its building's path, which runs from
+# the entry edge to the centre, then to the exit edge. The sorter sends
+# steel to its right. The check clears the moved marks, so no item lags.
+VECTORS = [(1, 0), (0, 1), (-1, 0), (0, -1)]
+CARGO_ART = Path(__file__).parent / "art" / "cargo.bin"
+ITEM_BYTES = 6 * 4 * 4  # 6 rows, 4 planes, 2 words
+
+
+def line_items(line: Line) -> list[tuple[int, int, int]]:
+    """Top-left world pixel and kind of each item, in the game's draw order:
+    front slots, then middle, then back, each from the last building."""
+    items = []
+    for slot, slots in ((2, line.front), (1, line.middle), (0, line.back)):
+        for cell in reversed(BUILD_ORDER):
+            item = slots[cell] & 0x7F
+            if not item:
+                continue
+            along = slot * 8 + 4
+            if along < TILE // 2:
+                distance, direction = TILE // 2 - along, line.entry_dir[cell]
+            else:
+                direction = line.facing[cell] % 4
+                if line.kind[cell] == SORTER and item == STEEL:
+                    direction = (direction + 1) % 4
+                distance = along - TILE // 2
+            world = world_cell(cell)
+            x = (world % WORLD_SIZE) * TILE + TILE // 2 + VECTORS[direction][0] * distance
+            y = (world // WORLD_SIZE) * TILE + TILE // 2 + VECTORS[direction][1] * distance
+            items.append((x - 4, y - 3, item))
+    return items
+
+
+def draw_item(ring: bytearray, x: int, y: int, item: int) -> None:
+    """Cookie-cut one 8 x 6 item, shifted right by x mod 16 over two words."""
+    if y % RING_ROWS > RING_ROWS - 6:
+        raise AssertionError("the check expects no item across the ring wrap")
+    art = CARGO_ART.read_bytes()
+    image = (item - 1) * 2 * ITEM_BYTES
+    shift = x % 16
+    base = RING_PAD + (x // 16) * 2 + (y % RING_ROWS) * RING_ROW
+    for row in range(6):
+        for plane in range(4):
+            at = (row * 4 + plane) * 4
+            b = int.from_bytes(art[image + at : image + at + 4], "big") >> shift
+            a = int.from_bytes(art[image + ITEM_BYTES + at : image + ITEM_BYTES + at + 4], "big") >> shift
+            spot = base + row * RING_ROW + plane * RING_PLANE
+            c = int.from_bytes(ring[spot : spot + 4], "big")
+            ring[spot : spot + 4] = ((a & b) | (~a & c & 0xFFFFFFFF)).to_bytes(4, "big")
 
 
 def view_and_key_memory(variant: str | None, data: int) -> dict[str, bytes] | None:
@@ -635,6 +699,8 @@ def view_and_key_memory(variant: str | None, data: int) -> dict[str, bytes] | No
         return expected_world_build()
     if variant in ("world-build-view", "no-pending"):
         return expected_world_build_view(data)
+    if variant in ("world-cargo", "cargo-low"):
+        return expected_world_build_view(data, cargo=True)
     if variant in ("world-keys", "no-clamp"):
         return expected_world_view(data, key_views())
     return None

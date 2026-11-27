@@ -156,6 +156,19 @@ start:
         bsr     game_frame
         bsr     show_hidden
     ifd WORLD_BUILD_VIEW
+    ifd WORLD_CARGO
+        move.w  #299,d0             ; for the check only: run the line, then
+.cargo_steps:                       ; draw its items in both buffers
+        move.w  d0,-(sp)
+        bsr     advance_line
+        move.w  (sp)+,d0
+        dbra    d0,.cargo_steps
+        bsr     clear_moved
+        bsr     game_frame
+        bsr     show_hidden
+        bsr     game_frame
+        bsr     show_hidden
+    endif
         bsr     report_view
         lea     world_report,a0
         move.l  #1,CHECK+4.w
@@ -336,10 +349,7 @@ draw_hidden:
         clr.b   BUF_DIRTY(a0)
         bsr     paint_frame
 .cargo:
-        tst.b   world_mode
-        bne.s   .pointer            ; items in the world are not drawn yet
         bsr     draw_cargo
-.pointer:
         bra     place_pointer
 
 ; Sprite 0 is the pointer: a crosshair centred on the mouse. Write its

@@ -211,6 +211,16 @@ control = true
 [variants.world-build-view]
 defines = ["WORLD_BUILD", "WORLD_BUILD_VIEW"]
 
+# The same build, 300 steps, then two pictures: both rings must show the
+# items on the line over the buildings.
+[variants.world-cargo]
+defines = ["WORLD_BUILD", "WORLD_BUILD_VIEW", "WORLD_CARGO"]
+
+# Items one row lower in the ring.
+[variants.cargo-low]
+defines = ["WORLD_BUILD", "WORLD_BUILD_VIEW", "WORLD_CARGO", "CARGO_LOW"]
+control = true
+
 # The buffers do not draw changed cells again.
 [variants.no-pending]
 defines = ["WORLD_BUILD", "WORLD_BUILD_VIEW", "NO_PENDING"]

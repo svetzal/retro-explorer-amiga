@@ -73,6 +73,7 @@ enter_world:
         dbra    d0,.occupancy
         clr.w   line_y                  ; items in world pixels (cargo.s)
         clr.w   cargo_left
+        move.w  #RING_PLANE-4,cargo_mod
         lea     world_stock,a0
         lea     inventory,a1
         moveq   #TOOL_COUNT-1,d0
