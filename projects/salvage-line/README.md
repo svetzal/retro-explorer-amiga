@@ -148,6 +148,10 @@ the cell again in its next picture, if the cell is in its view. A cell out
 of view gets its building when it comes into view, because the edge draw
 reads the building map first.
 
+Person-run result: the owner built lines in the `world-start` build in
+Amiberry 8.5.0. Placing, turning and lifting worked, and the buildings and
+items looked correct. No physical Amiga was tested.
+
 The `next-world` check completes the tutorial and clicks **Next Yard**.
 The world must open, with its own stock and an empty building list.
 
