@@ -27,6 +27,56 @@
     }
   },
   {
+    "id": "amiga-autodocs-3",
+    "kind": "web",
+    "title": "Amiga Includes and Autodocs (3.x guide)",
+    "citation": "Commodore-Amiga, Inc. Amiga Developer CD 2.1 edition, as published at amigadev.elowar.com.",
+    "accessed": "2026-11-26",
+    "notes": "The Autodocs table of contents lists each system module. The graphics module is the place to look for OwnBlitter, DisownBlitter and WaitBlit.",
+    "url": "https://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node0000.html",
+    "archive_url": "https://web.archive.org/web/20250824201456/http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node0000.html"
+  },
+  {
+    "id": "amiga-autodocs-2",
+    "kind": "web",
+    "title": "Amiga Includes and Autodocs 2.0",
+    "citation": "Commodore-Amiga, Inc. Amiga Developer CD 2.1 edition, as published at amigadev.elowar.com.",
+    "accessed": "2026-11-26",
+    "notes": "Release 2.0 header files, autodocs and FD files. The FD files give the bias (library vector offset) of each library function.",
+    "url": "https://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_2._guide/node0000.html",
+    "archive_url": "https://web.archive.org/web/20260509222522/http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_2._guide/node0000.html"
+  },
+  {
+    "id": "amiga-rkm-libraries",
+    "kind": "web",
+    "title": "Amiga ROM Kernel Reference Manual: Libraries",
+    "citation": "Commodore-Amiga, Inc. Amiga Developer CD 2.1 edition, as published at amigadev.elowar.com.",
+    "accessed": "2026-11-26",
+    "notes": "Contents: user interface, Exec, graphics and additional libraries, with appendices. Look in the graphics chapters for shared blitter use, views and sprites.",
+    "url": "https://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0000.html",
+    "archive_url": "https://web.archive.org/web/20260429075800/http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0000.html"
+  },
+  {
+    "id": "amiga-rkm-devices",
+    "kind": "web",
+    "title": "Amiga ROM Kernel Reference Manual: Devices",
+    "citation": "Commodore-Amiga, Inc. Amiga Developer CD 2.1 edition, as published at amigadev.elowar.com.",
+    "accessed": "2026-11-26",
+    "notes": "Input, gameport, keyboard, timer, audio and trackdisk devices. Appendix C describes the floppy boot process and disk layout.",
+    "url": "https://amigadev.elowar.com/read/ADCD_2.1/Devices_Manual_guide/node0000.html",
+    "archive_url": "https://web.archive.org/web/20260929044106/http://amigadev.elowar.com/read/ADCD_2.1/Devices_Manual_guide/node0000.html"
+  },
+  {
+    "id": "amiga-mail-vol2",
+    "kind": "web",
+    "title": "Amiga Mail Volume II",
+    "citation": "Commodore-Amiga, Inc. Developer newsletter, articles as of May/June 1993. Amiga Developer CD 2.1 edition, as published at amigadev.elowar.com.",
+    "accessed": "2026-11-26",
+    "notes": "Commodore's technical articles with examples. Section V covers graphics, animation and the blitter.",
+    "url": "https://amigadev.elowar.com/read/ADCD_2.1/AmigaMail_Vol2_guide/node0000.html",
+    "archive_url": "https://web.archive.org/web/20260606114007/http://amigadev.elowar.com/read/ADCD_2.1/AmigaMail_Vol2_guide/node0000.html"
+  },
+  {
     "id": "amiga-aa-chipset",
     "kind": "web",
     "title": "Functional Specification for the Advanced Amiga Chip Set (AA)",
