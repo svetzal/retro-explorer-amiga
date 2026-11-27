@@ -515,13 +515,25 @@ cost_lines:
 cost_stamps:
         dc.w    0
 ; For the check only: the shown pointer sprite's control words, then the
-; frames run by the audit build, the frames in which the shown bitmap
-; changed while the hidden one was drawn, and the false frame wraps.
+; frames run by the audit build and the frames in which the shown bitmap
+; changed while the hidden one was drawn. The word after them is unused.
 pointer_words:
         dc.l    0
 audit_frames:
         dc.w    0
 audit_bad:
         dc.w    0
-false_wraps:
+unused_word:
+        dc.w    0
+; The simulation: steps run by the software interrupt, steps that ran
+; while a picture held the state, frames it counted, pictures drawn.
+step_count:
+        dc.w    0
+torn:
+        dc.w    0
+sim_frames:
+        dc.w    0
+pictures:
+        dc.w    0
+step_lines:                     ; the longest step, in raster lines
         dc.w    0

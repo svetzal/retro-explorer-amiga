@@ -5,6 +5,7 @@
 CURSOR = (64 + 32, 161 - 6)
 POINTER_ROWS = 5
 AUDIT_FRAMES = 60
+RT_FRAMES = 300
 
 
 def pointer_words(variant: str | None) -> bytes:
@@ -188,7 +189,13 @@ def line_memory(
     return line.memory()
 
 
-def expected_free_yard(variant: str) -> dict[str, bytes]:
+def free_yard_layout(variant: str) -> tuple[bytes, bytes]:
+    """The buildings and their facing after the test builds its route."""
+    buildings, facing, _, _ = build_free_yard(variant)
+    return buildings, facing
+
+
+def build_free_yard(variant: str) -> tuple[bytes, bytes, list[int], int]:
     buildings = bytearray(40)
     facing = bytearray(40)
     for cell, kind in {1: 8, 5: 8, 15: 6, 16: 1, 19: 8, 31: 7, 37: 8, 38: 8}.items():
@@ -216,9 +223,14 @@ def expected_free_yard(variant: str) -> dict[str, bytes]:
             facing[12], facing[18], facing[20], facing[28] = 4, 5, 3, 3
             stock = [0, 1, 0, 0, 0, 0]
         active = 5
+    return bytes(buildings), bytes(facing), stock, active
+
+
+def expected_free_yard(variant: str) -> dict[str, bytes]:
+    buildings, facing, stock, active = build_free_yard(variant)
     stalled = variant == "stalled-route"
     # The test builds the route, runs 300 steps, then clears the moved marks.
-    line = line_memory(bytes(buildings), bytes(facing), 300, variant == "backlog")
+    line = line_memory(buildings, facing, 300, variant == "backlog")
     line["slots"] = bytes(b & ~MOVED & 0xFF for b in line["slots"])
     if line["bins"] != bytes([0, 0] if stalled else [GOAL, GOAL]):
         raise AssertionError(f"the model misses the goal: {line['bins']!r}")
@@ -242,13 +254,28 @@ def expected_free_yard(variant: str) -> dict[str, bytes]:
     }
 
 
+def expected_real_time() -> dict[str, bytes]:
+    """The backlog yard after 300 test steps, then 300 real frames.
+
+    The interrupt runs one step every 5 frames however slow the pictures
+    are, so it runs 300 / 5 = 60 steps. No step runs while a picture holds
+    the state.
+    """
+    buildings, facing = free_yard_layout("backlog")
+    line = line_memory(buildings, facing, 300 + RT_FRAMES // 5, past_goal=True)
+    steps = (RT_FRAMES // 5).to_bytes(2, "big")
+    simulation = steps + bytes(2) + RT_FRAMES.to_bytes(2, "big")
+    return {**line, "simulation": simulation}
+
+
 def expected_memory(variant: str | None = None) -> dict[str, bytes]:
     shown = {"pointer": pointer_words(variant)}
     if variant in ("flicker-audit", "draw-shown"):
-        # Every frame draws into the hidden buffer only, and each switch
-        # waits for a true frame wrap.
-        audit = AUDIT_FRAMES.to_bytes(2, "big") + bytes(4)
+        # Every frame draws into the hidden buffer only.
+        audit = AUDIT_FRAMES.to_bytes(2, "big") + bytes(2)
         return {**shown, "display_audit": audit}
+    if variant in ("real-time", "main-step", "no-hold"):
+        return {**shown, **expected_real_time()}
     if variant in ("north-route", "south-route", "stalled-route", "backlog"):
         return {**shown, **expected_free_yard(variant)}
     built = variant in ("complete-line", "missing-bend")

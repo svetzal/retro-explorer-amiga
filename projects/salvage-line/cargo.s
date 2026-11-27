@@ -160,7 +160,11 @@ cargo_position:
         tst.b   d5
         bpl.s   .centre
         moveq   #0,d0
-        move.b  step_phase,d0
+        move.b  view_phase,d0           ; the phase when the picture began
+        cmpi.b  #STEP_FRAMES,d0
+        bcs.s   .phase
+        moveq   #STEP_FRAMES-1,d0       ; a step waits for this picture
+.phase:
         lea     cargo_lag,a0
         move.b  (a0,d0.w),d0
         sub.w   d0,d2

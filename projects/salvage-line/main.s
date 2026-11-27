@@ -129,6 +129,7 @@ start:
         bsr     show_hidden
         bsr     wait_wrap
     ifd AUDIT
+        bsr     add_server
         move.w  #AUDIT_FRAMES,d7
 .audit:
         move.w  d7,-(sp)
@@ -138,6 +139,20 @@ start:
         move.w  (sp)+,d7
         subq.w  #1,d7
         bne.s   .audit
+        bsr     remove_server
+    endif
+    ifd REAL_TIME
+        ; For the check only: slow pictures, real-time steps.
+        bsr     add_server
+.real_time:
+        bsr     game_frame
+        addq.w  #1,pictures
+        bsr     show_hidden
+        cmpi.w  #RT_FRAMES,sim_frames
+        bcs.s   .real_time
+        cmpi.b  #STEP_FRAMES,step_phase
+        bcc.s   .real_time              ; a held step is still to come
+        bsr     remove_server
     endif
     ifd CARGO_COST
         bsr     measure_cargo
@@ -157,6 +172,7 @@ start:
         bra.s   hold
     endif
     endif
+        bsr     add_server
 .frame:
         bsr     game_frame
         bsr     show_hidden
@@ -177,10 +193,20 @@ game_frame:
         bsr     sum_shown           ; for the check only
         move.l  d0,-(sp)
     endif
+        bsr     hold_state
         bsr     erase_cargo
         bsr     read_mouse
-        bsr     line_frame
+    ifd MAIN_STEP
+        bsr     line_frame              ; failure control: one step each 5 pictures
+    endif
         bsr     draw_hidden
+    ifd REAL_TIME
+        bsr     wait_wrap               ; for the check only: a picture that
+.slow:  bsr     read_line               ; takes about 2 frames
+        cmpi.w  #130,d0
+        bcs.s   .slow
+    endif
+        bsr     release_state
     ifd AUDIT
         bsr     wait_blit
         bsr     sum_shown           ; for the check only: the shown buffer
@@ -189,6 +215,25 @@ game_frame:
         addq.w  #1,audit_bad
 .same:
     endif
+        rts
+
+; Hold the simulation state for one picture. Record the step count, so the
+; check can see a step that ran during the picture.
+hold_state:
+    ifnd NO_HOLD
+        st      sim_hold
+    endif
+        move.b  step_phase,view_phase
+        move.w  step_count,held_steps
+        rts
+
+release_state:
+        move.w  step_count,d0
+        cmp.w   held_steps,d0
+        beq.s   .whole
+        addq.w  #1,torn                 ; for the check only
+.whole:
+        clr.b   sim_hold
         rts
 
 ; A repaint request marks both buffers. Repaint the hidden one after its
@@ -304,11 +349,6 @@ show_hidden:
         bsr.s   wait_wrap
 .once:
         bsr.s   wait_wrap
-        bsr     read_line           ; for the check only: after a true wrap
-        cmpi.w  #FIRST_SHOWN,d0     ; the beam is above the display
-        bcs.s   .swap
-        addq.w  #1,false_wraps
-.swap:
     ifnd DRAW_SHOWN
         movea.l hidden,a0
         move.l  BUF_OTHER(a0),hidden
@@ -370,6 +410,7 @@ paint_frame:
         include "cargo.s"
         include "rates.s"
         include "line.s"
+        include "sim.s"
 
         section display,DATA_C
 ; The start of each Copper list. BPLCON2 $24 puts every sprite in front of
@@ -414,6 +455,8 @@ gfx_name:
         even
 pointer_colours:
         dc.w    $fff,0,0
+held_steps:
+        dc.w    0
 hidden:
         dc.l    buf0
 shown:                              ; the buffer that COP1LC names

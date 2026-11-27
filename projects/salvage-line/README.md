@@ -243,12 +243,56 @@ uv run python scripts/amiga.py check projects/salvage-line --variant draw-shown
 
 The flicker audit builds the backlog yard. It then runs the game loop for
 60 frames. In each frame it sums the shown bitmap before and after the
-drawing. The sum must not change, and each switch must wait for a true
-frame wrap. The `draw-shown` control draws into the shown bitmap. It must
-fail.
+drawing. The sum must not change. The `draw-shown` control draws into the
+shown bitmap. It must fail.
 
 Every check also compares the control words of the shown pointer
 sprite with the mouse position.
+
+## Real-time simulation
+
+The line runs at 12 steps each second, however long a picture takes.
+A vertical blank interrupt server counts the frames. It causes a software
+interrupt, and the software interrupt runs one step every 5 frames. The
+interrupt server stays short. The step runs at the software interrupt
+level, below the hardware interrupts.
+
+The main loop draws one picture at a time. While it reads the mouse and
+draws, it holds the simulation state. A step that falls due during a
+picture waits for the next vertical blank. Each picture ends with a wait
+for the frame wrap outside the hold, so a step waits for at most one
+picture.
+
+A click changes the state only inside the hold, so the line and the mouse
+never change the state at the same time. A slow picture skips a frame of
+the display. It does not slow the factory.
+
+The drawing reads the step progress that was current when the picture
+began. A picture never shows parts of two steps.
+
+```sh
+uv run python scripts/amiga.py check projects/salvage-line --variant real-time
+uv run python scripts/amiga.py check projects/salvage-line --variant main-step
+uv run python scripts/amiga.py check projects/salvage-line --variant no-hold
+```
+
+The real-time test builds the backlog yard. Then it draws slow pictures
+of about 2 frames each, for 300 frames. The interrupt must run 60 steps,
+and the line must match the model after 360 steps. No step may run while
+a picture holds the state.
+
+Two controls must fail:
+
+- `main-step` steps once every 5 pictures, as the game did before. It
+  falls behind.
+- `no-hold` does not hold the state. Steps then run during pictures.
+
+To measure the step, run
+`uv run python scripts/amiga.py snapshot projects/salvage-line --variant real-time`.
+The first word of `real_time_cost.bin` is the number of pictures. The
+second word is the raster lines of the longest step. Measured in Amiberry
+on 2026-11-26: 149 pictures in 300 frames, and 53 lines for the longest
+step, about a fifth of a frame.
 
 ## Display sources
 

@@ -49,8 +49,14 @@ sorter_output = { at = "data", offset = 26, size = 1 }
 cargo_cost = { at = "data", offset = 398, size = 4 }
 # The shown pointer sprite's SPR0POS and SPR0CTL words.
 pointer = { at = "data", offset = 402, size = 4 }
-# Audit frames, frames in which the shown bitmap changed, false frame wraps.
-display_audit = { at = "data", offset = 406, size = 6 }
+# Audit frames, frames in which the shown bitmap changed.
+display_audit = { at = "data", offset = 406, size = 4 }
+# Steps run by the software interrupt, steps that ran while a picture held
+# the state, and the frames that the interrupt counted.
+simulation = { at = "data", offset = 412, size = 6 }
+# A measurement, not compared: the pictures that the real-time build drew,
+# then the raster lines of its longest step.
+real_time_cost = { at = "data", offset = 418, size = 4 }
 
 [variants.complete-line]
 defines = ["TEST_LINE"]
@@ -88,6 +94,19 @@ defines = ["TEST_LINE", "TEST_YARD", "BACKLOG", "AUDIT"]
 
 [variants.draw-shown]
 defines = ["TEST_LINE", "TEST_YARD", "BACKLOG", "AUDIT", "DRAW_SHOWN"]
+control = true
+
+# Real time: each picture takes about 2 frames. The interrupt must still
+# run one step every 5 frames: 60 steps in 300 frames, as the model says.
+[variants.real-time]
+defines = ["TEST_LINE", "TEST_YARD", "BACKLOG", "REAL_TIME"]
+
+[variants.main-step]
+defines = ["TEST_LINE", "TEST_YARD", "BACKLOG", "REAL_TIME", "MAIN_STEP"]
+control = true
+
+[variants.no-hold]
+defines = ["TEST_LINE", "TEST_YARD", "BACKLOG", "REAL_TIME", "NO_HOLD"]
 control = true
 
 # A measurement, not a test: snapshot it and read cargo_cost.bin.
