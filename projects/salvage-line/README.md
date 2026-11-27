@@ -134,6 +134,10 @@ uv run python scripts/amiga.py run projects/salvage-line --variant world-view
 
 The `world-start` variant starts in the world, with no tutorial.
 
+Person-run result: the owner held W, A, S and D in the `world-start`
+build in Amiberry 8.5.0, on the host keyboard. The view moved smoothly in
+each direction. No physical Amiga was tested.
+
 The `world-pan` check moves the view along a path of 162 pictures. The
 path crosses tile columns, tile rows and the ring wrap in both directions.
 The check compares both rings, byte for byte, with a model in
