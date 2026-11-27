@@ -13,22 +13,39 @@ chip_kib = 512
 slow_kib = 512
 fast_kib = 0
 
+# The checkpoint comes in about 3 s. Three failure controls never reach it.
 [check]
 checkpoint = 1
-seconds = 30
+seconds = 10
 
 # The program writes the address of its result block at $108.
 [check.memory]
 frame_lines = { at = "data", size = 2 }
-bitmap = { at = "data", offset = 16, size = 32000 }
+gfx_version = { at = "data", offset = 2, size = 2 }
+audit_bad = { at = "data", offset = 4, size = 2 }
+false_wraps = { at = "data", offset = 6, size = 2 }
+copper0 = { at = "data", offset = 32, size = 136 }
+copper1 = { at = "data", offset = 192, size = 136 }
+bitmap0 = { at = "data", offset = 512, size = 32000 }
+bitmap1 = { at = "data", offset = 32512, size = 32000 }
 
-# The variation: four separate planes instead of an interleaved bitmap.
+# The variations.
+[variants.single-buffer]
+defines = ["SINGLE"]
+
 [variants.separate-planes]
 defines = ["SEPARATE"]
 
-# A measurement: BLTPRI gives the blitter full priority over the CPU.
+# The audit: a sum of the shown bitmap before and after each frame's blits.
+[variants.audit]
+defines = ["AUDIT"]
+
+# Measurements.
 [variants.blitter-priority]
 defines = ["BLITTER_PRIORITY"]
+
+[variants.own-per-frame]
+defines = ["OWN_PER_FRAME"]
 
 # Failure controls: each check must FAIL.
 [variants.no-restore]
@@ -37,4 +54,24 @@ control = true
 
 [variants.wrong-minterm]
 defines = ["WRONG_MINTERM"]
+control = true
+
+[variants.wrong-saves]
+defines = ["WRONG_SAVES"]
+control = true
+
+[variants.draw-shown]
+defines = ["DRAW_SHOWN", "AUDIT"]
+control = true
+
+[variants.racy-line]
+defines = ["RACY_LINE"]
+control = true
+
+[variants.zero-wait]
+defines = ["ZERO_WAIT"]
+control = true
+
+[variants.own-twice]
+defines = ["OWN_TWICE"]
 control = true

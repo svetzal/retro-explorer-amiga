@@ -1,0 +1,84 @@
+# Settings for scripts/amiga.py. Paths are relative to this folder.
+source = "main.s"
+cpu = "68000"
+
+# Copied from the target tables in guidance/starter/toolchain.md.
+[targets.a500]
+model = "A500"
+kickstart = ["kick13"]
+video = "ntsc"
+cpu = "68000"
+chipset = "ocs"
+chip_kib = 512
+slow_kib = 512
+fast_kib = 0
+
+[check]
+checkpoint = 1
+seconds = 30
+
+# Measurement only: four longs of VPOSR+VHPOSR (the dma-* variants).
+[check.memory]
+times = { at = "data", size = 16 }
+
+# A variation: a reuse that starts on the line where the last use stops.
+# The check passes: the first line of that use is lost (see gap0-mark).
+[variants.gap0]
+defines = ["GAP0"]
+
+# Measurements: snapshot each and read times.bin (README).
+[variants.dma-off]
+defines = ["COST", "DMA_OFF"]
+[variants.dma-null]
+defines = ["COST", "COST_NULL"]
+[variants.dma-full]
+defines = ["COST", "COST_FULL"]
+
+# Measurement: a data fetch one word early. Snapshot it and read band D.
+[variants.ddf30]
+defines = ["DDF30"]
+
+# Failure controls: each check must FAIL.
+[variants.shift-left]
+defines = ["SHIFT_LEFT"]
+control = true
+
+[variants.shift-right]
+defines = ["SHIFT_RIGHT"]
+control = true
+
+[variants.word-order]
+defines = ["WORD_ORDER"]
+control = true
+
+[variants.no-reuse]
+defines = ["NO_REUSE"]
+control = true
+
+[variants.gap0-mark]
+defines = ["GAP0", "GAP0_MARK"]
+control = true
+
+[variants.all-behind]
+defines = ["BPRI=$00"]
+control = true
+
+[variants.all-front]
+defines = ["BPRI=$24"]
+control = true
+
+[variants.pf1-only]
+defines = ["BPRI=$02"]
+control = true
+
+[variants.pf2-only]
+defines = ["BPRI=$10"]
+control = true
+
+[variants.no-attach]
+defines = ["NO_ATTACH"]
+control = true
+
+[variants.zero-hidden]
+defines = ["ZERO_HIDDEN"]
+control = true

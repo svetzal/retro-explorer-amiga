@@ -6,7 +6,8 @@ time. Each guide ends with its sources and open questions.
 
 | I want to… | Read | Current evidence |
 | --- | --- | --- |
-| Move objects over scenery | [Blitter objects](blitter-objects.md) | The [blitter-objects](../../examples/blitter-objects/README.md) check on `a500` in Amiberry: the draw and the restore give the expected bitmap for interleaved and separate planes. The `no-restore` and `wrong-minterm` controls must fail. Frame times are measured. Physical hardware, ECS and AGA are not tested. |
+| Move objects over scenery | [Blitter objects](blitter-objects.md) | The [blitter-objects](../../examples/blitter-objects/README.md) check on `a500` in Amiberry. The program owns the blitter through graphics.library (V34 measured) and double-buffers with two Copper lists. Both bitmaps, both Copper lists and `COP1LC` match the model. The audit shows that the shown bitmap does not change during drawing. Variants: single buffer, separate planes. The controls `no-restore`, `wrong-minterm`, `wrong-saves`, `draw-shown`, `racy-line`, `zero-wait` and `own-twice` must fail. Frame times are measured. Physical hardware, ECS and AGA are not tested. |
+| Show a pointer, cursor or units without drawing them | [Hardware sprites](hardware-sprites.md) | The [hardware-sprites](../../examples/hardware-sprites/README.md) check on `a500` in Amiberry: position, colour, data word order, reuse, an attached pair and priority over four planes. Eleven controls must fail, among them `word-order`, `pf1-only` and `zero-hidden`. DMA cost is measured. `DDFSTRT` `$30` is observed, not checked. Physical hardware, ECS and AGA are not tested. |
 
 When no guide covers the work, use the
 [reference lookup](../starter/references.md) procedure for each
