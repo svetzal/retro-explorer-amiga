@@ -146,3 +146,35 @@ The machine panel shows the recipe, the number of parts on hand, and the
 first missing input. For example, a stopped assembly line can show
 `WAITING FOR MOTOR`. Select the motor to see which shop makes it and what
 that shop lacks. Keep the full production tree in a separate view.
+
+## Defend the base
+
+The owner chose a tower-defence direction for the world. The first
+version is smaller than the research tree above. It has no labs and no
+research.
+
+| Tier | Building | Cost | Work |
+| --- | --- | --- | --- |
+| 0 | Gatherer, belt, bend, sorter and bins | Plastic and steel | Recover and sort scrap. The bins add to the resources. |
+| 1 | Workshop | Plastic and steel | Makes one part at a time from the resources: frame, casing or motor. |
+| 2 | Wall | Steel | Blocks the aliens. |
+| 2 | Turret | Frame, casing and motor | Shoots the aliens in its range. |
+| 3 | Core | Placed at the start | The base. The player loses when it falls. |
+
+The owner made these choices:
+
+- All buildings and the workshop take materials from the shared pool of
+  resources. Belts do not carry parts.
+- The aliens find a path around the buildings to the core. Walls change
+  their path. The path search runs only when the map changes.
+- A turret has no running cost. It fires after the player builds it.
+- A timer in the HUD shows when the next wave comes. The waves become
+  larger over time.
+
+Build in this order, with one check for each step:
+
+1. Building costs in plastic and steel, with a starting pool.
+2. The workshop and the three parts.
+3. Walls and turrets.
+4. The core and the alien waves.
+5. Damage to the buildings and the loss of the base.
