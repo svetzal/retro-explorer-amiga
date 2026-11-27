@@ -22,7 +22,7 @@ advance_line:
         tst.b   yard_mode
         bne.s   .run
     endif
-        rts
+        bra     clear_moved             ; a stopped line has no item in motion
 .run:
         bsr     tick_rates
         bsr     clear_moved
