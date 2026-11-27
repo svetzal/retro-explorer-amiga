@@ -162,17 +162,15 @@ Our adaptation of `node0159`, with the measured results below:
 - A sprite pixel shows one colour register. Our deduction: a "shadow"
   sprite is a flat dark colour. It does not darken the playfield under it.
 
-### Both priority fields for a single playfield
+### PF2P sets a single playfield
 
-Measured result, which does not agree with the manual. The manual says that
-PF2P (bits 5–3) is the priority for a normal, single playfield
-(`node0159`). In Amiberry 8.5.0, with four planes, sprite 2 is in front of a
-pixel of colour 2 only when both PF1P and PF2P are 2 or more. With `$02` or
-`$10` the sprite is hidden. The controls `pf1-only` and `pf2-only` fail.
+The manual says that PF2P (bits 5–3) is the priority for a normal, single
+playfield (`node0159`). The check agrees. With `$10`, sprite 2 is in front
+of a pixel of colour 2, and the variant `pf2-only` passes. With `$02` (PF1P
+only), sprite 2 is hidden, and the control `pf1-only` fails.
 
-Write the same value in both fields: `$00`, `$09`, `$12`, `$1B` or `$24`.
-The code is then correct under both readings. The check covers `$00`, `$12`
-and `$24`.
+PF1P has no effect on a single playfield. You can write the same value in
+both fields (`$00`, `$09`, `$12`, `$1B` or `$24`), but it is not necessary.
 
 ## Measured cost
 
@@ -234,7 +232,9 @@ sprites.
   planes: on every second line, the attached pair 6+7 showed the colour of
   sprite 6 only. Sprite 7 lost its data on those lines. Run
   `uv run python scripts/amiga.py snapshot examples/hardware-sprites --variant ddf30`
-  and read lines 134–141 of `screen.png`. No check covers it.
+  and read lines 134–141 of `screen.png`. No check covers it. The
+  playfield also moves 16 pixels to the left, so the holes do not stay
+  under the sprites.
 - **A Copper macro named `MOVE`.** vasm then reads each `move` instruction
   as the macro. Name Copper macros `CMOVE` and `CWAIT`.
 
@@ -247,7 +247,7 @@ in front. So the check proves these facts: the position to one pixel, the
 height, the colour and the data word order. It also proves reuse, the
 attached colour and the priority of band B.
 
-Eleven failure controls must fail. The example README lists them.
+Ten failure controls must fail. The example README lists them.
 
 The check is a fact about Amiberry 8.5.0, not a physical Amiga. It covers
 only `DIWSTRT` `$2c81` and `DDFSTRT` `$38`.
@@ -257,8 +257,6 @@ only `DIWSTRT` `$2c81` and `DDFSTRT` `$38`.
 - **Blitter cost per line.** 8 sprites cost a D-only blit about 25 colour
   clocks on each line, but the source gives 16 slots. A cycle-exact trace
   or a physical machine would settle it.
-- **`BPLCON2` on a physical Amiga.** Does real OCS hardware need both
-  fields for a single playfield? A test on a physical A500 would settle it.
 - **`DDFSTRT` `$30` on a physical Amiga.** Which sprites does it lose, and
   how? Figure 6-9 shows sprite 7 nearest the fetch. A physical machine or a
   check that isolates each sprite would settle it.

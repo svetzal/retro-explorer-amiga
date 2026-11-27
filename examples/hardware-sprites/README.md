@@ -98,7 +98,8 @@ uv run python scripts/amiga.py check examples/hardware-sprites --variant gap0
 
 `check` compares 58 whole display lines with [expected.py](expected.py).
 The `gap0` variant starts the third use of sprite 0 on the line where the
-second use stops. Its check passes: the use loses its first line. These
+second use stops. Its check passes: the use loses its first line. The
+`pf2-only` variant writes `$10` (PF2P only). Its check passes. These
 failure controls must fail:
 
 - `shift-left` and `shift-right` move sprite 0 by one pixel.
@@ -107,7 +108,8 @@ failure controls must fail:
 - `gap0-mark` gives the first row of the `gap0` use another colour. It shows
   on line 95, so the use starts one line late.
 - `all-behind` (`$00`) and `all-front` (`$24`) change the priority in band B.
-- `pf1-only` (`$02`) and `pf2-only` (`$10`) set only one priority field.
+- `pf1-only` (`$02`) sets only PF1P, which has no effect on a single
+  playfield.
 - `no-attach` clears ATTACH.
 - `zero-hidden` claims that the playfield hides sprite 2 over colour 0.
 
@@ -125,7 +127,7 @@ clock is bits 7–0. The first pair times one D-only blit of 256 × 32 words.
 The second pair times 2000 reads of chip RAM by the CPU.
 
 The `ddf30` variant starts the data fetch at `$30`. Run `snapshot` and look
-at band D in `screen.png`.
+at band D in `screen.png`. The playfield also moves 16 pixels to the left.
 
 ## Sources
 
@@ -156,9 +158,8 @@ It does not establish them on a physical Amiga.
 - The first data word is bit 0. The *ROM Kernel Reference Manual:
   Libraries* (ChangeSprite, Libraries_Manual_guide `node037C`) says that it
   holds the high bit. Control `word-order`.
-- A single playfield moves behind a sprite group only when both fields of
-  `BPLCON2` agree. The manual says that PF2P alone controls it
-  (`node0159`). Controls `pf1-only` and `pf2-only`.
+- PF2P alone sets the priority of a single playfield, as `node0159` says.
+  Variant `pf2-only` and control `pf1-only`.
 - Colour 0 does not hide a sprite. Control `zero-hidden`.
 - A use with no empty line starts one line late. Variant `gap0` and control
   `gap0-mark`.

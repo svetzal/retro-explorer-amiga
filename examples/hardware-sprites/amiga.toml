@@ -34,6 +34,11 @@ defines = ["COST", "COST_NULL"]
 [variants.dma-full]
 defines = ["COST", "COST_FULL"]
 
+# A variation: PF2P alone sets the priority of a single playfield.
+# The check passes, as node0159 says.
+[variants.pf2-only]
+defines = ["BPRI_10"]
+
 # Measurement: a data fetch one word early. Snapshot it and read band D.
 [variants.ddf30]
 defines = ["DDF30"]
@@ -60,20 +65,17 @@ defines = ["GAP0", "GAP0_MARK"]
 control = true
 
 [variants.all-behind]
-defines = ["BPRI=$00"]
+defines = ["BPRI_00"]
 control = true
 
 [variants.all-front]
-defines = ["BPRI=$24"]
+defines = ["BPRI_24"]
 control = true
 
 [variants.pf1-only]
-defines = ["BPRI=$02"]
+defines = ["BPRI_02"]
 control = true
 
-[variants.pf2-only]
-defines = ["BPRI=$10"]
-control = true
 
 [variants.no-attach]
 defines = ["NO_ATTACH"]

@@ -83,6 +83,20 @@ HSHIFT   equ 1
 HSHIFT   equ 0
     endif
     endif
+; amiga.py passes each define as NAME=1, so a define cannot carry a value.
+; Each priority control selects its BPLCON2 value with a plain name.
+    ifd BPRI_00
+BPRI     equ $00                ; every sprite behind both playfields
+    endif
+    ifd BPRI_24
+BPRI     equ $24                ; every sprite in front of both playfields
+    endif
+    ifd BPRI_02
+BPRI     equ $02                ; PF1P = 2 only
+    endif
+    ifd BPRI_10
+BPRI     equ $10                ; PF2P = 2 only
+    endif
     ifnd BPRI
 BPRI     equ $12                ; PF2P = 2, PF1P = 2: SP01 SP23 PF SP45 SP67
     endif
@@ -419,9 +433,9 @@ copper_planes:
         CMOVE   COLOR00+2,CB
         CMOVE   COLOR00+21*2,CB
 ; >>> EXAMPLE 6 of 6: change sprite priority on chosen lines
-; Write the same value in PF1P and PF2P for a single playfield. In
-; Amiberry, one field alone does not move the playfield (controls pf1-only
-; and pf2-only fail). $12: sprites 0-3 in front, 4-7 behind (node0159).
+; PF2P sets the priority of a single playfield; PF1P has no effect on it
+; (variant pf2-only passes, control pf1-only fails). $12: sprites 0-3 in
+; front, 4-7 behind (node0159).
         CMOVE   BPLCON2,BPRI
         CWAIT   VBASE+68
         CMOVE   BPLCON2,$24
