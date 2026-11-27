@@ -447,17 +447,33 @@ def pack_cargo() -> None:
 
 
 def world_tiles() -> list[Image.Image]:
-    """The world tiles: four ground variants, a trash pile and a rock."""
+    """The world tiles: four ground variants, a trash pile and a rock (0-5).
+
+    Then the buildings: kinds 2-5 in each facing, in the order of the yard
+    tiles (6-25), then the plastic and steel bins (26, 27).
+    """
     grounds = [finish_tile(ground_tile(seed), 0) for seed in (42, 7, 19)]
     grounds.append(finish_tile(ground_tile(3, "scrub"), 0))
-    return [*grounds, finish_tile(yard_tile(1), 1), finish_tile(ground_tile(42, "rock"), 8)]
+    tiles = [*grounds, finish_tile(yard_tile(1), 1), finish_tile(ground_tile(42, "rock"), 8)]
+    for kind in range(2, 6):
+        tiles.extend(directional_tile(kind, facing) for facing in range(8 if kind == 5 else 4))
+    tiles.extend(finish_tile(yard_tile(kind), kind) for kind in (6, 7))
+    return tiles
+
+
+def world_hud() -> bytes:
+    """Screen rows 144-199 of the world: the palette of all six tools."""
+    image, draw = canvas((320, 200))
+    draw_palette(draw, PALETTE_ICONS)
+    return encode_screen(image.crop((0, 144, 320, 200)))
 
 
 def pack_world() -> None:
     """Each tile twice, 24 rows of planes 0-3, two words per plane row.
 
     The first copy starts at bit 15 of the first word (an even tile column).
-    The second starts 8 pixels later (an odd tile column). Two masks follow.
+    The second starts 8 pixels later (an odd tile column). Two masks follow,
+    then the world HUD.
     """
     data = []
     for tile in world_tiles():
@@ -467,6 +483,7 @@ def pack_world() -> None:
             data.append(encode_screen(wide))
     for mask in (b"\xff\xff\xff\x00", b"\x00\xff\xff\xff"):
         data.append(mask * (24 * 4))
+    data.append(world_hud())
     (ART / "world.bin").write_bytes(b"".join(data))
 
 

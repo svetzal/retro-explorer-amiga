@@ -122,7 +122,7 @@ update_hover:
 
 click_screen:
         tst.b   world_mode
-        bne     .done                   ; the world has no tools yet
+        bne     click_world
         tst.b   yard_mode
         bne     click_free_yard
         bsr     try_next_yard

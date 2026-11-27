@@ -26,7 +26,6 @@ FETCH_BYTES equ 42                      ; 21 words: DDFSTRT $30 to $d0
 VIEW_MOD    equ RING_ROW-FETCH_BYTES
 HUD_MOD     equ ROW_BYTES-FETCH_BYTES
 HUD_FIRST   equ VIEW_HEIGHT             ; first screen row of the HUD
-HUD_ART     equ 159                     ; first row copied from the yard art
 WORLD_TILE  equ 2*PLANES*TILE_SIZE*4    ; two copies of 24 rows x 4 planes x 2 words
 WORLD_PIXELS equ WORLD_SIZE*TILE_SIZE
 VIEW_MAX_X  equ WORLD_PIXELS-VIEW_WIDTH
@@ -41,6 +40,12 @@ BUF_RIGHT   equ 38
 BUF_TOP     equ 40
 BUF_BOTTOM  equ 42
 BUF_VALID   equ 44                      ; byte: the range is set
+BUF_PENDING equ 46                      ; changed cells to draw again (word)
+BUF_CELLS   equ 48                      ; PENDING_CELLS words
+PENDING_CELLS equ 16
+WORLD_TILES equ 28                      ; terrain 0-5, buildings 6-27
+BUILDING_TILE equ 6
+BIN_TILE    equ BUILDING_TILE+20
 
 ; The world Copper list (offsets from its start).
 WCOP_CON1   equ 8*4+8*8+19*4            ; head, sprite pointers, colours
@@ -55,10 +60,30 @@ WCOP_BYTES  equ WCOP_HUD+4+PLANES*8+3*4+4
 ; region. Both buffers draw the whole view again.
 enter_world:
         st      world_mode
+        clr.b   yard_mode
         bsr     clear_list
-        clr.w   map_width
-        clr.w   map_height
+        move.w  #WORLD_SIZE,map_width
+        move.w  #WORLD_SIZE,map_height
+        move.l  #world_map,map_terrain
+        move.l  #world_occupancy,map_occupancy
+        lea     world_occupancy,a0
+        move.w  #WORLD_SIZE*WORLD_SIZE/4-1,d0
+.occupancy:
+        clr.l   (a0)+
+        dbra    d0,.occupancy
+        clr.w   line_y                  ; items in world pixels (cargo.s)
+        clr.w   cargo_left
+        lea     world_stock,a0
+        lea     inventory,a1
+        moveq   #TOOL_COUNT-1,d0
+.stock:
+        move.b  (a0)+,(a1)+
+        dbra    d0,.stock
         clr.b   active_tool
+        clr.b   yard_turn
+        clr.b   placement_error
+        clr.b   plastic_total
+        clr.b   steel_total
         move.w  #VIEW_START_X,view_x
         move.w  #VIEW_START_Y,view_y
     ifd KEY_TEST
@@ -68,24 +93,20 @@ enter_world:
         move.w  sim_frames,pan_frames
         lea     buf0,a0
         lea     wcopper0,a1
-        bsr.s   .buffer
+        bsr     .buffer
         lea     buf1,a0
         lea     wcopper1,a1
 .buffer:
         move.l  a1,BUF_COPPER(a0)
         clr.w   BUF_COUNT(a0)
         clr.b   BUF_VALID(a0)
+        clr.w   BUF_PENDING(a0)
         st      BUF_DIRTY(a0)
-        ; The HUD: clear rows 144-158, then copy the toolbar of the yard
-        ; art (rows 159-199).
+        ; The HUD art: screen rows 144-199 with the palette of six tools.
         movea.l BUF_BITMAP(a0),a2
         lea     HUD_FIRST*ROW_BYTES(a2),a2
-        move.w  #(HUD_ART-HUD_FIRST)*ROW_BYTES/4-1,d0
-.clear:
-        clr.l   (a2)+
-        dbra    d0,.clear
-        lea     yard_background+HUD_ART*ROW_BYTES,a1
-        move.w  #(200-HUD_ART)*ROW_BYTES/4-1,d0
+        lea     world_hud_art,a1
+        move.w  #(200-HUD_FIRST)*ROW_BYTES/4-1,d0
 .copy:
         move.l  (a1)+,(a2)+
         dbra    d0,.copy
@@ -127,7 +148,7 @@ pan_view:
     ifnd NO_CLAMP
         lea     view_x,a0
         move.w  #VIEW_MAX_X,d1
-        bsr.s   .limit
+        bsr     .limit
         lea     view_y,a0
         move.w  #VIEW_MAX_Y,d1
 .limit:
@@ -146,8 +167,63 @@ pan_view:
 ; view into its Copper list.
 paint_world:
         movea.l a0,a3
-        bsr.s   update_edges
+        bsr     update_edges
+    ifnd NO_PENDING
+        bsr     draw_pending
+    endif
         bra     patch_copper
+
+; d0 = a cell whose building changed. Each buffer draws it again in its
+; next picture, if the cell is in its view. A full list redraws the view.
+queue_cell:
+        movem.l d1/a0,-(sp)
+        lea     buf0,a0
+        bsr     .buffer
+        lea     buf1,a0
+        bsr     .buffer
+        movem.l (sp)+,d1/a0
+        rts
+.buffer:
+        move.w  BUF_PENDING(a0),d1
+        cmpi.w  #PENDING_CELLS,d1
+        bcs.s   .add
+        clr.b   BUF_VALID(a0)
+        rts
+.add:
+        addq.w  #1,BUF_PENDING(a0)
+        add.w   d1,d1
+        move.w  d0,BUF_CELLS(a0,d1.w)
+        rts
+
+; a3 = buffer. Draw each changed cell that its new range holds.
+draw_pending:
+        move.w  BUF_PENDING(a3),d7
+        beq.s   .done
+        clr.w   BUF_PENDING(a3)
+        tst.b   BUF_VALID(a3)
+        beq.s   .done                   ; the whole view was drawn
+        subq.w  #1,d7
+        lea     BUF_CELLS(a3),a4
+.cell:
+        move.w  (a4)+,d6
+        move.w  d6,d5
+        andi.w  #WORLD_SIZE-1,d5        ; column
+        lsr.w   #7,d6                   ; row (WORLD_SIZE = 128)
+        cmp.w   BUF_LEFT(a3),d5
+        bcs.s   .next
+        cmp.w   BUF_RIGHT(a3),d5
+        bhi.s   .next
+        cmp.w   BUF_TOP(a3),d6
+        bcs.s   .next
+        cmp.w   BUF_BOTTOM(a3),d6
+        bhi.s   .next
+        movem.l d7/a4,-(sp)
+        bsr     draw_world_tile
+        movem.l (sp)+,d7/a4
+.next:
+        dbra    d7,.cell
+.done:
+        rts
 
 ; a3 = buffer. The view needs tile columns n_left to n_right and rows n_top
 ; to n_bottom. Draw each needed tile outside the range that the buffer
@@ -217,7 +293,7 @@ update_edges:
 .new_row:
         move.w  n_left,d5
 .row_tile:
-        bsr.s   draw_world_tile
+        bsr     draw_world_tile
         addq.w  #1,d5
         cmp.w   n_right,d5
         bls.s   .row_tile
@@ -280,6 +356,26 @@ world_tile_at:
         move.w  d6,d0
         lsl.w   #7,d0                   ; WORLD_SIZE = 128
         add.w   d5,d0
+        lea     world_occupancy,a0
+        moveq   #0,d1
+        move.b  (a0,d0.w),d1
+        beq.s   .terrain
+        subq.w  #1,d1                   ; the building: its type and facing
+        lea     b_type,a0
+        moveq   #0,d0
+        move.b  (a0,d1.w),d0
+        cmpi.b  #6,d0
+        bcc.s   .bin
+        move.b  b_facing-b_type(a0,d1.w),d1
+        subq.w  #2,d0
+        lsl.w   #2,d0                   ; the yard tile order (free_tile_index)
+        add.w   d1,d0
+        addi.w  #BUILDING_TILE,d0
+        rts
+.bin:
+        addi.w  #BIN_TILE-6,d0
+        rts
+.terrain:
         lea     world_map,a0
         moveq   #0,d1
         move.b  (a0,d0.w),d1
@@ -349,7 +445,7 @@ patch_copper:
         mulu.w  #RING_ROW,d3
         lea     (a1,d3.l),a2
         lea     WCOP_TOP(a0),a4
-        bsr.s   .pointers
+        bsr     .pointers
         move.w  #RING_ROWS,d4
         sub.w   d0,d4                   ; view row of ring row 0
         cmpi.w  #VIEW_HEIGHT-1,d4
@@ -425,10 +521,10 @@ build_world_copper:
         dbra    d2,.sprite_colour
         move.w  #BPLCON1,(a2)+
         clr.w   (a2)+
-        bsr.s   .view_planes
+        bsr     .view_planes
         move.w  #(FIRST_SHOWN+VIEW_HEIGHT-1)<<8|1,(a2)+
         move.w  #$fffe,(a2)+
-        bsr.s   .view_planes
+        bsr     .view_planes
         move.w  #(FIRST_SHOWN+HUD_FIRST)<<8|1,(a2)+
         move.w  #$fffe,(a2)+
     ifnd NO_HUD_SPLIT
@@ -471,6 +567,13 @@ copper_pair:
         rts
 
     ifd WORLD_PAN
+WORLD_REPORT equ 1
+    endif
+    ifd WORLD_BUILD_VIEW
+WORLD_REPORT equ 1
+    endif
+
+    ifd WORLD_PAN
 ; For the check only: move the view along the path, one step for each
 ; picture, then report the view and the shown buffer's Copper words.
 pan_world:
@@ -493,6 +596,12 @@ pan_world:
         bne.s   .step
         bra.s   .segment
 .report:
+        bra     report_view
+    endif
+
+    ifd WORLD_REPORT
+; For the check only: the view and the shown buffer's Copper words.
+report_view:
         lea     world_report,a0
         move.w  view_x,(a0)+
         move.w  view_y,(a0)+
@@ -543,11 +652,24 @@ pan_dx: dc.w    0
 pan_dy: dc.w    0
     endif
 
+        section view_hud,DATA
+world_hud_art:
+        incbin  "art/world.bin",(WORLD_TILES+1)*WORLD_TILE,(200-HUD_FIRST)*ROW_BYTES
+; The stock in the world, for slots 1 to 6.
+world_stock:
+        dc.b    4,60,4,30,4,4
+        even
+
+        section world_cells,BSS
+; The building number + 1 on each world cell, or 0.
+world_occupancy:
+        ds.b    WORLD_SIZE*WORLD_SIZE
+
         section view_art,DATA_C
 world_art:
-        incbin  "art/world.bin",0,6*WORLD_TILE
+        incbin  "art/world.bin",0,WORLD_TILES*WORLD_TILE
 world_masks:
-        incbin  "art/world.bin",6*WORLD_TILE,WORLD_TILE
+        incbin  "art/world.bin",WORLD_TILES*WORLD_TILE,WORLD_TILE
 wcopper0:
         ds.b    WCOP_BYTES
 wcopper1:

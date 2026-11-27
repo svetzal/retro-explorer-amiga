@@ -116,15 +116,15 @@ poll_keys:
 .press:
         move.b  (a2)+,d1
         lea     key_matrix,a0
-        bsr.s   key_down
+        bsr     key_down
         beq.s   .next                   ; up now
     ifnd NO_EDGE
         lea     key_previous,a0
-        bsr.s   key_down
+        bsr     key_down
         bne.s   .next                   ; down at the last poll
     endif
         movem.l d7/a2,-(sp)
-        bsr.s   press_key
+        bsr     press_key
         movem.l (sp)+,d7/a2
 .next:
         dbra    d7,.press
@@ -139,10 +139,9 @@ poll_keys:
         rts
 
 ; d1 = a pressed key. 1 to 6 pick the tool in that palette slot, as a click
-; on the slot does. R turns the tool, as a click on Turn does (yard only).
+; on the slot does. R turns the tool, as a click on Turn does (the yard and
+; the world).
 press_key:
-        tst.b   world_mode
-        bne.s   .done                   ; the world has no tools yet
         andi.w  #$ff,d1
         cmpi.b  #KEY_R,d1
         beq.s   .turn
@@ -158,6 +157,8 @@ press_key:
         move.w  #TOOL_Y+TOOL_HEIGHT/2,d1
         bra     click_screen
 .turn:
+        tst.b   world_mode
+        bne     turn_world
         tst.b   yard_mode
         beq.s   .done
         move.w  #TURN_X+8,d0

@@ -36,6 +36,10 @@ line_frame:
         rts
 
 advance_line:
+    ifnd WORLD_GOAL
+        tst.b   world_mode
+        bne.s   .run                    ; the world has no goal
+    endif
         cmpi.b  #GOAL,plastic_total
         bne.s   .run
         cmpi.b  #GOAL,steel_total
@@ -263,8 +267,15 @@ step_building:
         beq.s   .count
         lea     steel_total,a6
 .count:
+        tst.b   world_mode
+        bne.s   .world_count
         cmpi.b  #GOAL,(a6)
         bcc     .back
+        addq.b  #1,(a6)
+        bra     .back
+.world_count:
+        cmpi.b  #255,(a6)
+        beq     .back
         addq.b  #1,(a6)
         bra     .back
 

@@ -188,7 +188,8 @@ cargo_position:
         moveq   #0,d0
         move.b  (a0,d3.w),d0
         mulu.w  #TILE_SIZE,d0
-        addi.w  #YARD_X+TILE_SIZE/2,d0
+        add.w   cargo_left,d0
+        addi.w  #TILE_SIZE/2,d0
         moveq   #0,d1
         move.b  b_row-b_column(a0,d3.w),d1
         mulu.w  #TILE_SIZE,d1
@@ -235,6 +236,10 @@ cargo_output:
         andi.w  #3,d4
         rts
 
+; The x of map column 0: the yards are at YARD_X, the world at 0. line_y
+; is the y of map row 0 (line.s).
+cargo_left:
+        dc.w    YARD_X
 cargo_vectors:
         dc.b    1,0,0,1,-1,0,0,-1
 ; Pixels behind the slot for each frame of a step (STEP_FRAMES entries).

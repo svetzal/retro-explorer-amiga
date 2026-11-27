@@ -50,7 +50,9 @@ MACHINES = (BELT, SORTER, BEND)
 
 
 class Line:
-    def __init__(self, buildings: bytes, facing: bytes) -> None:
+    def __init__(self, buildings: bytes, facing: bytes, world: bool = False) -> None:
+        # The world has no goal: the line never stops, and a bin counts to 255.
+        self.world = world
         self.kind = list(buildings)
         self.facing = list(facing)
         self.cells = len(buildings)
@@ -89,7 +91,7 @@ class Line:
         for slots in (self.back, self.middle, self.front):
             for cell in range(self.cells):
                 slots[cell] &= ~MOVED
-        if self.goal_met() and not past_goal:
+        if self.goal_met() and not past_goal and not self.world:
             return  # a stopped line has no item in motion
         for waits in (self.entry_wait, self.exit_wait):
             for cell in range(self.cells):
@@ -107,7 +109,8 @@ class Line:
             if self.middle[cell]:
                 # A bin counts the item at its centre.
                 self.middle[cell] = 0
-                self.totals[kind] = min(GOAL, self.totals[kind] + 1)
+                limit = 255 if self.world else GOAL
+                self.totals[kind] = min(limit, self.totals[kind] + 1)
             self.close_up(cell)
             self.done[cell] = True
             return
@@ -169,8 +172,10 @@ class Line:
             self.back[cell] = 0
 
 
-def run_line(buildings: bytes, facing: bytes, steps: int, past_goal: bool = False) -> Line:
-    line = Line(buildings, facing)
+def run_line(
+    buildings: bytes, facing: bytes, steps: int, past_goal: bool = False, world: bool = False
+) -> Line:
+    line = Line(buildings, facing, world)
     for _ in range(steps):
         line.step(past_goal)
     return line
@@ -412,6 +417,7 @@ VIEW_START = (64 * TILE - VIEW[0] // 2, 64 * TILE - VIEW[1] // 2)
 PAN_PATH = [(40, 3, 0), (60, 0, 2), (30, -2, -3), (6, 5, 4), (25, -1, 1)]
 WORLD_ART = Path(__file__).parent / "art" / "world.bin"
 TILE_COPY = 24 * 4 * 4  # 24 rows, 4 planes, 2 words
+WORLD_TILES = 28  # terrain 0-5, buildings 6-27; the masks follow
 GROUND_TILES = (0, 1, 2, 0, 1, 2, 0, 3)  # scrub (3) in one cell of eight
 
 
@@ -429,10 +435,13 @@ def world_tile(world: bytes, column: int, row: int) -> int:
     return GROUND_TILES[h & 7]
 
 
-def draw_tile(ring: bytearray, art: bytes, world: bytes, column: int, row: int) -> None:
+def draw_tile(
+    ring: bytearray, art: bytes, world: bytes, column: int, row: int, buildings: dict[int, int]
+) -> None:
+    tile = buildings.get(row * WORLD_SIZE + column, world_tile(world, column, row))
     odd = column & 1
-    source = world_tile(world, column, row) * 2 * TILE_COPY + odd * TILE_COPY
-    mask = 6 * 2 * TILE_COPY + odd * TILE_COPY
+    source = tile * 2 * TILE_COPY + odd * TILE_COPY
+    mask = WORLD_TILES * 2 * TILE_COPY + odd * TILE_COPY
     left = column * TILE // 8 - odd  # the word that holds the tile's left pixel
     base = RING_PAD + left + (row % 7) * TILE * RING_ROW
     for y in range(TILE):
@@ -509,12 +518,24 @@ def key_views() -> list[tuple[int, int]]:
     return views
 
 
-def expected_world_view(data: int, views: list[tuple[int, int]]) -> dict[str, bytes]:
+def expected_world_view(
+    data: int,
+    views: list[tuple[int, int]],
+    change: tuple[int, dict[int, int], set[int]] | None = None,
+) -> dict[str, bytes]:
+    """`change` is (picture, building tiles by cell, changed cells): before
+    that picture, the buildings change and each buffer must draw the
+    changed cells that its new range holds."""
     world = generate_world()
     art = WORLD_ART.read_bytes()
     rings = [bytearray(RING_BYTES), bytearray(RING_BYTES)]
     held: list[tuple[int, int, int, int] | None] = [None, None]
+    buildings: dict[int, int] = {}
+    pending: list[set[int]] = [set(), set()]
     for picture, (x, y) in enumerate(views):
+        if change and picture == change[0]:
+            buildings = change[1]
+            pending = [set(change[2]), set(change[2])]
         buffer = picture % 2
         left, right, top, bottom = needed(x, y)
         old = held[buffer]
@@ -522,13 +543,77 @@ def expected_world_view(data: int, views: list[tuple[int, int]]) -> dict[str, by
             for column in range(left, right + 1):
                 inside = old and old[0] <= column <= old[1] and old[2] <= row <= old[3]
                 if not inside:
-                    draw_tile(rings[buffer], art, world, column, row)
+                    draw_tile(rings[buffer], art, world, column, row, buildings)
         held[buffer] = (left, right, top, bottom)
+        for cell in sorted(pending[buffer]):
+            column, row = cell % WORLD_SIZE, cell // WORLD_SIZE
+            if left <= column <= right and top <= row <= bottom:
+                draw_tile(rings[buffer], art, world, column, row, buildings)
+        pending[buffer] = set()
     x, y = views[-1]
     shown = (len(views) - 1) % 2
     ring = data + REPORT_BYTES + RING_PAD + shown * RING_BYTES
     report = x.to_bytes(2, "big") + y.to_bytes(2, "big") + view_copper(x, y, ring)
     return {"view_report": report, "ring0": bytes(rings[0]), "ring1": bytes(rings[1])}
+
+
+# The world build: the tutorial line beside the pile at world cell (89, 72),
+# as an 8 x 2 window of the world with the pile at its left. Building n of
+# the list is on window cell BUILD_ORDER[n]. A spare belt is placed on window
+# cell 10, turned twice, then lifted.
+BUILD_PILE = (89, 72)
+BUILD_VIEW = (BUILD_PILE[0] * TILE - 36, BUILD_PILE[1] * TILE - 28)
+BUILD_KINDS = [JUNK, GATHERER, BELT, BELT, SORTER, BELT, BELT, PLASTIC_BIN]
+BUILD_KINDS += [EMPTY] * 4 + [BEND, BELT, BELT, STEEL_BIN]
+BUILD_ORDER = [1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15]
+BUILD_SPARE = 10
+WORLD_STOCK = [4, 60, 4, 30, 4, 4]
+BUILDING_TILES = {GATHERER: 6, BELT: 10, SORTER: 14, BEND: 18, PLASTIC_BIN: 26, STEEL_BIN: 27}
+
+
+def world_cell(window_cell: int) -> int:
+    column = BUILD_PILE[0] + window_cell % GRID_WIDTH
+    row = BUILD_PILE[1] + window_cell // GRID_WIDTH
+    return row * WORLD_SIZE + column
+
+
+def expected_world_build() -> dict[str, bytes]:
+    world = generate_world()
+    for window_cell, kind in enumerate(BUILD_KINDS + [EMPTY]):
+        expected = 1 if kind == JUNK else 0
+        if window_cell < len(BUILD_KINDS) and world[world_cell(window_cell)] != expected:
+            raise AssertionError(f"window cell {window_cell} is not free ground")
+    line = run_line(bytes(BUILD_KINDS), bytes(len(BUILD_KINDS)), 300, world=True)
+
+    def field(values: list[int]) -> bytes:
+        return bytes([values[cell] for cell in BUILD_ORDER] + [0] * (LIST_SIZE - len(BUILD_ORDER)))
+
+    stock = list(WORLD_STOCK)
+    for cell in BUILD_ORDER:
+        stock[BUILD_KINDS[cell] - GATHERER] -= 1
+    return {
+        "buildings": len(BUILD_ORDER).to_bytes(2, "big"),
+        "building_type": field(line.kind),
+        "building_facing": field(line.facing),
+        "building_column": field([world_cell(c) % WORLD_SIZE for c in range(16)]),
+        "building_row": field([world_cell(c) // WORLD_SIZE for c in range(16)]),
+        # The test clears the moved marks after the last step.
+        "slots": bytes(b & 0x7F for b in field(line.back) + field(line.middle) + field(line.front)),
+        "stalled": field(line.stalled),
+        "bins": bytes([line.totals[PLASTIC_BIN], line.totals[STEEL_BIN]]),
+        "sorter_output": bytes([line.sorter_output]),
+        "inventory": bytes(stock),
+        # The last click was Lift: lift mode stays on. The spare belt's two
+        # turns stay in the turn.
+        "palette": bytes([0xFF, 0]),
+        "turn": bytes([2]),
+    }
+
+
+def expected_world_build_view(data: int) -> dict[str, bytes]:
+    tiles = {world_cell(c): BUILDING_TILES[BUILD_KINDS[c]] for c in BUILD_ORDER}
+    changed = set(tiles) | {world_cell(BUILD_SPARE)}
+    return expected_world_view(data, [BUILD_VIEW] * 4, (2, tiles, changed))
 
 
 def view_and_key_memory(variant: str | None, data: int) -> dict[str, bytes] | None:
@@ -544,6 +629,12 @@ def view_and_key_memory(variant: str | None, data: int) -> dict[str, bytes] | No
         # Belt (slot 2, tool 3) turned 5 times: 5 mod 4. Then the bend (slot
         # 4, tool 5); a new tool starts at facing 0. 5 turns: 5 mod 8.
         return {"palette": bytes([4 + 1, 0]), "turn": bytes([5 % 8]), "stage": bytes([0xFF])}
+    if variant == "world-start":
+        return {"inventory": bytes(WORLD_STOCK)}  # the world, with its own stock
+    if variant in ("world-build", "world-goal"):
+        return expected_world_build()
+    if variant in ("world-build-view", "no-pending"):
+        return expected_world_build_view(data)
     if variant in ("world-keys", "no-clamp"):
         return expected_world_view(data, key_views())
     return None

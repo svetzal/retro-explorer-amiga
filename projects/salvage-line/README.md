@@ -120,7 +120,41 @@ is rows 144 to 199 of the screen bitmap, and it does not move.
 
 Build the `world-view` variant to try it. In that build, Next Yard opens
 the world instead of the second yard. Hold W, A, S or D to move the view.
-You cannot place buildings in the world yet.
+
+### Build in the world
+
+The HUD below the view has all six tools: gatherer, belt, sorter, bend,
+plastic bin and steel bin. You place the bins where you want them. The
+stock is 4 gatherers, 60 belts, 4 sorters, 30 bends and 4 bins of each
+kind.
+
+- Click a tool, or press 1 to 6. The preview right of the palette shows
+  the tool and its facing.
+- Click **Turn** or the preview, or press R, to turn the tool.
+- Click a cell in the view to place the tool there. A pile or a rock
+  blocks a cell.
+- Click **Lift**, then click a building to return it to stock.
+
+The line runs as in the yards, with no goal: it never stops, and each bin
+counts up to 255. Moving items are not drawn in the world yet, and the
+bin totals do not show yet. [worldplay.s](worldplay.s) holds the world
+clicks and the HUD.
+
+A changed cell goes into a short list in each buffer. Each buffer draws
+the cell again in its next picture, if the cell is in its view. A cell out
+of view gets its building when it comes into view, because the edge draw
+reads the building map first.
+
+The `world-build` check builds the tutorial line beside the pile at world
+cell (89, 72) with clicks, as a player does. It also places a spare belt,
+turns it and lifts it. Then it runs 300 steps. The building list, the
+slots, the bins and the stock must agree with the line model. The
+`world-build-view` check draws two pictures after the build, and both
+rings must agree with the model. These controls must fail:
+
+- `world-goal` keeps the tutorial goal, so the line stops at 3 items in
+  each bin.
+- `no-pending` does not draw the changed cells again.
 
 The keys come from keyboard.device `KBD_READMATRIX`, read once for each
 picture inside the state hold ([keys.s](keys.s)), as the keyboard input

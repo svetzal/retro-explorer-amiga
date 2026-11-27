@@ -106,6 +106,10 @@ start:
     ifd WORLD_START
         bsr     enter_world         ; to try the world without the tutorial
     endif
+    ifd WORLD_BUILD
+        bsr     enter_world         ; for the check only
+        bsr     world_build_view
+    endif
     ifd TEST_LINE
         bsr     test_line
     endif
@@ -143,6 +147,31 @@ start:
         ; Show the first buffer for one full frame before the checkpoint.
         bsr     show_hidden
         bsr     wait_wrap
+    ifd WORLD_BUILD
+        bsr     game_frame          ; for the check only: buffer 1 draws
+        bsr     show_hidden
+        bsr     world_build
+        bsr     game_frame          ; each buffer draws the changed cells
+        bsr     show_hidden
+        bsr     game_frame
+        bsr     show_hidden
+    ifd WORLD_BUILD_VIEW
+        bsr     report_view
+        lea     world_report,a0
+        move.l  #1,CHECK+4.w
+        move.l  a0,CHECK+8.w
+        move.l  #"CHKP",CHECK.w
+        bra     hold
+    else
+        move.w  #299,d0
+.world_steps:
+        move.w  d0,-(sp)
+        bsr     advance_line
+        move.w  (sp)+,d0
+        dbra    d0,.world_steps
+        bsr     clear_moved
+    endif
+    endif
     ifd WORLD_PAN
         bsr     pan_world           ; for the check only
         lea     world_report,a0
@@ -204,6 +233,9 @@ start:
     endif
     ifd KEY_PRESS_TEST
         bra.s   hold
+    endif
+    ifd WORLD_BUILD
+        bra     hold
     endif
     ifd TEST_YARD
     ifnd MOTION_DEMO
@@ -295,7 +327,8 @@ draw_hidden:
         movea.l hidden,a0
         tst.b   BUF_DIRTY(a0)
         beq.s   .cargo
-        clr.b   BUF_DIRTY(a0)       ; the HUD has no changing parts yet
+        clr.b   BUF_DIRTY(a0)
+        bsr     paint_world_hud
         bra.s   .cargo
 .dirty:
         tst.b   BUF_DIRTY(a0)
@@ -303,7 +336,10 @@ draw_hidden:
         clr.b   BUF_DIRTY(a0)
         bsr     paint_frame
 .cargo:
+        tst.b   world_mode
+        bne.s   .pointer            ; items in the world are not drawn yet
         bsr     draw_cargo
+.pointer:
         bra     place_pointer
 
 ; Sprite 0 is the pointer: a crosshair centred on the mouse. Write its
@@ -468,6 +504,7 @@ paint_frame:
         include "world.s"
         include "view.s"
         include "keys.s"
+        include "worldplay.s"
 
         section display,DATA_C
 ; The start of each Copper list. BPLCON2 $24 puts every sprite in front of
@@ -525,6 +562,8 @@ buf0:   dc.l    planes,cargo_saved0,cargo_draws0,copper0,pointer0,yard_drawn
         dc.l    ring0               ; the world view (view.s)
         dc.w    0,0,0,0             ; tile columns and rows it holds
         dc.b    0,0                 ; the range is set, pad
+        dc.w    0                   ; changed cells to draw again
+        dcb.w   PENDING_CELLS,0
 buf1:   dc.l    planes1,cargo_saved1,cargo_draws1,copper1,pointer1,yard_drawn1
         dc.w    0
         dc.b    0,0
@@ -532,6 +571,8 @@ buf1:   dc.l    planes1,cargo_saved1,cargo_draws1,copper1,pointer1,yard_drawn1
         dc.l    ring1
         dc.w    0,0,0,0
         dc.b    0,0
+        dc.w    0
+        dcb.w   PENDING_CELLS,0
 ; The tile cache of each buffer: the tile last drawn in each cell of the
 ; view, or -1.
 yard_drawn:
