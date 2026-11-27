@@ -195,13 +195,14 @@ control = true
 defines = ["TEST_LINE", "NEXT_WORLD"]
 
 # To try the world: start in it, with no tutorial. Its check confirms only
-# that the world stock is in place.
+# that the starting resources are in place.
 [variants.world-start]
 defines = ["WORLD_START"]
 
 # Build the tutorial line beside the world pile at cell (89, 72) with
 # clicks, place and lift a spare belt, then run 300 steps. The list, the
-# slots, the bins and the stock must agree with the line model.
+# slots and the resources must agree with the line model. Each building
+# takes its cost, and the lifted belt returns its cost.
 [variants.world-build]
 defines = ["WORLD_BUILD"]
 
@@ -209,6 +210,20 @@ defines = ["WORLD_BUILD"]
 # resources (and stop at the tutorial goal of 3).
 [variants.bin-totals]
 defines = ["WORLD_BUILD", "BIN_TOTALS"]
+control = true
+
+# Placing a building does not take its cost from the resources.
+[variants.free-build]
+defines = ["WORLD_BUILD", "NO_COST"]
+control = true
+
+# The world opens with no resources: the build must place nothing.
+[variants.world-broke]
+defines = ["WORLD_BUILD", "WORLD_BROKE"]
+
+# With no resources, the build does not test the cost.
+[variants.no-afford]
+defines = ["WORLD_BUILD", "WORLD_BROKE", "NO_AFFORD"]
 control = true
 
 # The same build, then two pictures: both rings must show the buildings.

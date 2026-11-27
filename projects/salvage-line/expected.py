@@ -572,7 +572,11 @@ BUILD_KINDS = [JUNK, GATHERER, BELT, BELT, SORTER, BELT, BELT, PLASTIC_BIN]
 BUILD_KINDS += [EMPTY] * 4 + [BEND, BELT, BELT, STEEL_BIN]
 BUILD_ORDER = [1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15]
 BUILD_SPARE = 10
-WORLD_STOCK = [4, 60, 4, 30, 4, 4]
+# The cost of each tool in the world (view.s world_costs), plastic and
+# steel, and the resources when the world opens.
+COSTS = {GATHERER: (2, 4), BELT: (0, 1), SORTER: (2, 3), BEND: (0, 1)}
+COSTS |= {PLASTIC_BIN: (1, 2), STEEL_BIN: (1, 2)}
+START_RESOURCES = (10, 24)
 BUILDING_TILES = {GATHERER: 6, BELT: 10, SORTER: 14, BEND: 18, PLASTIC_BIN: 26, STEEL_BIN: 27}
 
 
@@ -593,9 +597,15 @@ def expected_world_build() -> dict[str, bytes]:
     def field(values: list[int]) -> bytes:
         return bytes([values[cell] for cell in BUILD_ORDER] + [0] * (LIST_SIZE - len(BUILD_ORDER)))
 
-    stock = list(WORLD_STOCK)
+    # The spare belt is paid for, then returned in full when it is lifted.
+    plastic, steel = START_RESOURCES
     for cell in BUILD_ORDER:
-        stock[BUILD_KINDS[cell] - GATHERER] -= 1
+        plastic -= COSTS[BUILD_KINDS[cell]][0]
+        steel -= COSTS[BUILD_KINDS[cell]][1]
+        if plastic < 0 or steel < 0:
+            raise AssertionError("the starting resources do not pay for the build")
+    plastic += line.totals[PLASTIC_BIN]
+    steel += line.totals[STEEL_BIN]
     return {
         "buildings": len(BUILD_ORDER).to_bytes(2, "big"),
         "building_type": field(line.kind),
@@ -607,10 +617,9 @@ def expected_world_build() -> dict[str, bytes]:
         "stalled": field(line.stalled),
         # In the world the bins add to the resources, not to the bin totals.
         "bins": bytes(2),
-        "resources": line.totals[PLASTIC_BIN].to_bytes(2, "big")
-        + line.totals[STEEL_BIN].to_bytes(2, "big"),
+        "resources": plastic.to_bytes(2, "big") + steel.to_bytes(2, "big"),
         "sorter_output": bytes([line.sorter_output]),
-        "inventory": bytes(stock),
+        "inventory": bytes(6),
         # The last click was Lift: lift mode stays on. The spare belt's two
         # turns stay in the turn.
         "palette": bytes([0xFF, 0]),
@@ -692,8 +701,15 @@ def draw_item(ring: bytearray, x: int, y: int, item: int) -> None:
 # facing 0 and turns 5 times: 5 mod 8.
 KEY_PICKS = {"palette": bytes([5 + 1, 0])}
 KEY_TURNS = {"palette": bytes([4 + 1, 0]), "turn": bytes([5 % 8]), "stage": bytes([0xFF])}
-# Next Yard opens the world: its stock, no buildings, and not the yard.
-NEXT_WORLD = {"inventory": bytes(WORLD_STOCK), "buildings": bytes(2), "stage": bytes([0])}
+# Next Yard opens the world: the starting resources, no stock, no
+# buildings, and not the yard.
+WORLD_START = {
+    "inventory": bytes(6),
+    "resources": START_RESOURCES[0].to_bytes(2, "big") + START_RESOURCES[1].to_bytes(2, "big"),
+}
+NEXT_WORLD = WORLD_START | {"buildings": bytes(2), "stage": bytes([0])}
+# With no resources, the world build places nothing.
+WORLD_BROKE = {"buildings": bytes(2), "resources": bytes(4), "building_type": bytes(LIST_SIZE)}
 
 WORLD_AND_KEY_VARIANTS = {
     ("world", "wrong-seed"): lambda data: {"world": generate_world()},
@@ -704,8 +720,9 @@ WORLD_AND_KEY_VARIANTS = {
     ("key-picks",): lambda data: KEY_PICKS,
     ("key-turns", "no-edge"): lambda data: KEY_TURNS,
     ("next-world",): lambda data: NEXT_WORLD,
-    ("world-start",): lambda data: {"inventory": bytes(WORLD_STOCK)},
-    ("world-build", "bin-totals"): lambda data: expected_world_build(),
+    ("world-start",): lambda data: WORLD_START,
+    ("world-build", "bin-totals", "free-build"): lambda data: expected_world_build(),
+    ("world-broke", "no-afford"): lambda data: WORLD_BROKE,
     ("world-build-view", "no-pending"): expected_world_build_view,
     ("world-cargo", "cargo-low"): lambda data: expected_world_build_view(data, cargo=True),
 }

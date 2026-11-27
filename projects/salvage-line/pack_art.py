@@ -464,12 +464,25 @@ def world_tiles() -> list[Image.Image]:
     return tiles
 
 
+# The cost of each world tool: plastic, then steel. view.s (world_costs)
+# and expected.py (COSTS) hold the same values.
+WORLD_COSTS = ((2, 4), (0, 1), (2, 3), (0, 1), (1, 2), (1, 2))
+
+
 def world_hud() -> bytes:
     """Screen rows 144-199 of the world: the resources and the palette."""
     image, draw = canvas((320, 200))
     draw_text(image, (16, 147), "PLASTIC", 13)
     draw_text(image, (112, 147), "STEEL", 14)
     draw_palette(draw, PALETTE_ICONS)
+    # Two rows of costs below the palette: plastic, then steel.
+    plastic_y, steel_y = TOOL_Y + TOOL_HEIGHT + 3, TOOL_Y + TOOL_HEIGHT + 12
+    draw_text(image, (TOOL_X - 9, plastic_y), "P", 13)
+    draw_text(image, (TOOL_X - 9, steel_y), "S", 14)
+    for slot, (plastic, steel) in enumerate(WORLD_COSTS):
+        x = TOOL_X + slot * TOOL_WIDTH + 10
+        draw_text(image, (x, plastic_y), str(plastic), 13)
+        draw_text(image, (x, steel_y), str(steel), 14)
     return encode_screen(image.crop((0, 144, 320, 200)))
 
 

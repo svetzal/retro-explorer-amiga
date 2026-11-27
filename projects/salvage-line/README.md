@@ -122,16 +122,30 @@ the view.
 ### Build in the world
 
 The HUD below the view has all six tools: gatherer, belt, sorter, bend,
-plastic bin and steel bin. You place the bins where you want them. The
-stock is 4 gatherers, 60 belts, 4 sorters, 30 bends and 4 bins of each
-kind.
+plastic bin and steel bin. You place the bins where you want them.
+
+Each building costs plastic and steel from the resources. The two rows below
+the palette show the cost of each tool: **P** for plastic and **S** for
+steel. The world opens with 10 plastic and 24 steel. That pays for one
+line like the tutorial line, with 4 plastic and 6 steel left over. An
+amber frame marks a tool that costs more than the resources.
+
+| Tool | Plastic | Steel |
+| --- | --- | --- |
+| Gatherer | 2 | 4 |
+| Belt | 0 | 1 |
+| Sorter | 2 | 3 |
+| Bend | 0 | 1 |
+| Plastic bin | 1 | 2 |
+| Steel bin | 1 | 2 |
 
 - Click a tool, or press 1 to 6. The preview right of the palette shows
   the tool and its facing.
 - Click **Turn** or the preview, or press R, to turn the tool.
 - Click a cell in the view to place the tool there. A pile or a rock
   blocks a cell.
-- Click **Lift**, then click a building to return it to stock.
+- Click **Lift**, then click a building to remove it. You get its full
+  cost back.
 
 The line runs as in the yards, with no goal: it never stops. A bin does
 not keep a count. Each item that a bin receives adds one to the resources
@@ -155,18 +169,26 @@ Amiberry 8.5.0. Placing, turning and lifting worked, and the buildings and
 items looked correct. No physical Amiga was tested.
 
 The `next-world` check completes the tutorial and clicks **Next Yard**.
-The world must open, with its own stock and an empty building list.
+The world must open, with the starting resources, no stock and an empty
+building list.
 
 The `world-build` check builds the tutorial line beside the pile at world
 cell (89, 72) with clicks, as a player does. It also places a spare belt,
 turns it and lifts it. Then it runs 300 steps. The building list, the
-slots, the stock and the resources must agree with the line model. The
-`world-build-view` check draws two pictures after the build, and both
+slots and the resources must agree with the line model. Each building
+takes its cost, and the lifted belt returns its cost.
+
+The `world-build-view` check draws two pictures after the build, and both
 rings must agree with the model. These controls must fail:
 
 - `bin-totals` counts into the bin totals of the tutorial, not into the
   resources.
+- `free-build` does not take the cost from the resources.
 - `no-pending` does not draw the changed cells again.
+
+The `world-broke` check opens the world with no resources and does the
+same build. It must place nothing. The `no-afford` control does not test
+the cost, and must fail.
 
 The `world-cargo` check runs the line for 300 steps after the build, then
 draws two pictures. Both rings must show each item, cookie-cut over the

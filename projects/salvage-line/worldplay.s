@@ -76,12 +76,19 @@ click_world:
         movea.l map_occupancy,a1
         tst.b   (a1,d0.w)
         bne     .done
-        lea     inventory-2,a0
-        tst.b   (a0,d1.w)
-        beq     .done
+        bsr     tool_cost
+    ifnd NO_AFFORD
+        cmp.w   resources,d3
+        bhi     .done                   ; not enough plastic
+        cmp.w   resources+2,d4
+        bhi     .done                   ; not enough steel
+    endif
         cmpi.w  #LIST_SIZE,building_count
         bcc     .done
-        subq.b  #1,(a0,d1.w)
+    ifnd NO_COST
+        sub.w   d3,resources
+        sub.w   d4,resources+2
+    endif
         moveq   #0,d2
         move.b  yard_turn,d2
         bsr     add_building
@@ -95,16 +102,31 @@ click_world:
         bsr     queue_cell
         subq.w  #1,d1
         lea     b_type,a0
+        move.w  d1,-(sp)                ; the building number
         moveq   #0,d2
         move.b  (a0,d1.w),d2
-        subq.b  #2,d2
-        lea     inventory,a0
-        addq.b  #1,(a0,d2.w)
+        move.w  d2,d1                   ; the building's tool
+        bsr     tool_cost
+        lea     resources,a0            ; return the full cost
+        bsr     .refund
+        move.w  d4,d3
+        lea     resources+2,a0
+        bsr     .refund
+        move.w  (sp)+,d1
         move.w  d1,d0
         bsr     remove_building
 .refresh:
         st      redraw
 .done:
+        rts
+; a0 = a resource, d3 = an amount to add. Stop at MAX_RESOURCE.
+.refund:
+        add.w   (a0),d3
+        cmpi.w  #MAX_RESOURCE,d3
+        bls.s   .keep
+        move.w  #MAX_RESOURCE,d3
+.keep:
+        move.w  d3,(a0)
         rts
 ; a0 = a box: left, top, right, bottom (exclusive). Z set when d0/d1 is
 ; inside.
@@ -129,6 +151,18 @@ click_world:
         dc.w    WORLD_PREVIEW_Y+TILE_SIZE
 .lift_box:
         dc.w    WORLD_LIFT_X,WORLD_LIFT_Y,WORLD_LIFT_X+64,WORLD_LIFT_Y+16
+
+; d1 = a tool (2 to 7). Return its cost: d3 = plastic, d4 = steel.
+tool_cost:
+        lea     world_costs-4,a0
+        move.w  d1,d3
+        add.w   d3,d3
+        adda.w  d3,a0
+        moveq   #0,d3
+        move.b  (a0)+,d3
+        moveq   #0,d4
+        move.b  (a0),d4
+        rts
 
 ; d0 = an amount, a1 = the screen byte of its first digit. Draw four
 ; digits, the last digit first.

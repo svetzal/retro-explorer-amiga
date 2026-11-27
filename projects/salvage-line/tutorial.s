@@ -324,7 +324,8 @@ draw_edge:
         dbra    d1,.plane
         rts
 
-; Mark the selected icon.
+; Mark the selected icon. In the world, an icon that costs more than the
+; resources has an amber frame.
 paint_palette:
         screen  TOOL_Y*ROW_BYTES+TOOL_X/8,a4
         moveq   #2,d7
@@ -334,9 +335,22 @@ paint_palette:
         cmpi.w  #YARD_TOOLS+2,d7
         beq.s   .done
 .colour:
-        lea     idle_colour,a0
         cmp.b   active_tool,d7
-        bne.s   .rules
+        beq.s   .selected
+        lea     idle_colour,a0
+        tst.b   world_mode
+        beq.s   .rules
+        move.w  d7,d1
+        bsr     tool_cost
+        lea     idle_colour,a0
+        cmp.w   resources,d3
+        bhi.s   .short
+        cmp.w   resources+2,d4
+        bls.s   .rules
+.short:
+        lea     short_colour,a0
+        bra.s   .rules
+.selected:
         lea     target_colour,a0
 .rules:
         move.l  a4,a2
@@ -465,6 +479,8 @@ target_colour:
         dc.b    -1,-1,0,-1                ; palette index 11 (teal)
 idle_colour:
         dc.b    0,-1,0,0                  ; palette index 2
+short_colour:
+        dc.b    -1,0,0,-1                 ; palette index 9 (amber)
 ; The state block. The check reads it from game_state (amiga.toml).
 game_state:
 ; The terrain of the current map, one byte for each cell, row by row:

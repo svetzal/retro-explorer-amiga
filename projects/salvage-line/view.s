@@ -26,6 +26,13 @@ FETCH_BYTES equ 42                      ; 21 words: DDFSTRT $30 to $d0
 VIEW_MOD    equ RING_ROW-FETCH_BYTES
 HUD_MOD     equ ROW_BYTES-FETCH_BYTES
 HUD_FIRST   equ VIEW_HEIGHT             ; first screen row of the HUD
+    ifd WORLD_BROKE
+START_PLASTIC equ 0                     ; for the check only: nothing to spend
+START_STEEL equ 0
+    else
+START_PLASTIC equ 10                    ; the resources when the world opens
+START_STEEL equ 24
+    endif
 WORLD_TILE  equ 2*PLANES*TILE_SIZE*4    ; two copies of 24 rows x 4 planes x 2 words
 WORLD_PIXELS equ WORLD_SIZE*TILE_SIZE
 VIEW_MAX_X  equ WORLD_PIXELS-VIEW_WIDTH
@@ -74,18 +81,18 @@ enter_world:
         clr.w   line_y                  ; items in world pixels (cargo.s)
         clr.w   cargo_left
         move.w  #RING_PLANE-4,cargo_mod
-        lea     world_stock,a0
-        lea     inventory,a1
+        lea     inventory,a1        ; the world has no stock: it has costs
         moveq   #TOOL_COUNT-1,d0
 .stock:
-        move.b  (a0)+,(a1)+
+        clr.b   (a1)+
         dbra    d0,.stock
         clr.b   active_tool
         clr.b   yard_turn
         clr.b   placement_error
         clr.b   plastic_total
         clr.b   steel_total
-        clr.l   resources
+        move.w  #START_PLASTIC,resources
+        move.w  #START_STEEL,resources+2
         move.w  #VIEW_START_X,view_x
         move.w  #VIEW_START_Y,view_y
     ifd KEY_TEST
@@ -659,9 +666,16 @@ world_hud_art:
         incbin  "art/world.bin",(WORLD_TILES+1)*WORLD_TILE,(200-HUD_FIRST)*ROW_BYTES
 world_digits:
         incbin  "art/world.bin",(WORLD_TILES+1)*WORLD_TILE+(200-HUD_FIRST)*ROW_BYTES,10*PLANES*12
-; The stock in the world, for slots 1 to 6.
-world_stock:
-        dc.b    4,60,4,30,4,4
+; The cost of each tool in the world, for slots 1 to 6: plastic, then
+; steel. pack_art.py draws the same costs below the palette, and
+; expected.py has them in COSTS.
+world_costs:
+        dc.b    2,4                     ; gatherer
+        dc.b    0,1                     ; belt
+        dc.b    2,3                     ; sorter
+        dc.b    0,1                     ; bend
+        dc.b    1,2                     ; plastic bin
+        dc.b    1,2                     ; steel bin
         even
 
         section world_cells,BSS
