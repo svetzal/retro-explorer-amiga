@@ -154,8 +154,8 @@ The number keys and R act as a click on the palette slot or on **Turn**.
 A key acts once when it goes down, not again while it is held. These
 checks use synthetic matrices:
 
-- `key-picks`: in the tutorial, 3 and then 5 pick the tools of slots 3
-  and 5.
+- `key-picks`: in the tutorial, 3 picks the tool of slot 3. Then 5 picks
+  the tool of slot 5.
 - `key-turns`: in the yard, 2 picks the belt and R turns it five times.
   6 does nothing, because the yard has four tools. 4 picks the bend and R
   turns it five times. The last R is held for three pictures. The bend
