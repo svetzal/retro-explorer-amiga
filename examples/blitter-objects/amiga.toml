@@ -1,0 +1,40 @@
+# Settings for scripts/amiga.py. Paths are relative to this folder.
+source = "main.s"
+cpu = "68000"
+
+# Copied from the target tables in guidance/starter/toolchain.md.
+[targets.a500]
+model = "A500"
+kickstart = ["kick13"]
+video = "ntsc"
+cpu = "68000"
+chipset = "ocs"
+chip_kib = 512
+slow_kib = 512
+fast_kib = 0
+
+[check]
+checkpoint = 1
+seconds = 30
+
+# The program writes the address of its result block at $108.
+[check.memory]
+frame_lines = { at = "data", size = 2 }
+bitmap = { at = "data", offset = 16, size = 32000 }
+
+# The variation: four separate planes instead of an interleaved bitmap.
+[variants.separate-planes]
+defines = ["SEPARATE"]
+
+# A measurement: BLTPRI gives the blitter full priority over the CPU.
+[variants.blitter-priority]
+defines = ["BLITTER_PRIORITY"]
+
+# Failure controls: each check must FAIL.
+[variants.no-restore]
+defines = ["NO_RESTORE"]
+control = true
+
+[variants.wrong-minterm]
+defines = ["WRONG_MINTERM"]
+control = true

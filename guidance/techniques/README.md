@@ -6,8 +6,9 @@ time. Each guide ends with its sources and open questions.
 
 | I want to… | Read | Current evidence |
 | --- | --- | --- |
+| Move objects over scenery | [Blitter objects](blitter-objects.md) | The [blitter-objects](../../examples/blitter-objects/README.md) check on `a500` in Amiberry: the draw and the restore give the expected bitmap for interleaved and separate planes. The `no-restore` and `wrong-minterm` controls must fail. Frame times are measured. Physical hardware, ECS and AGA are not tested. |
 
-There are no technique guides yet. Until there are, use the
+When no guide covers the work, use the
 [reference lookup](../starter/references.md) procedure for each
 hardware-dependent fact, and say that no guide covers the work.
 

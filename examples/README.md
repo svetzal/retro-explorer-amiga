@@ -28,6 +28,7 @@ Each example README gives the commands for that example.
 | Task | Example | Targets | Scope |
 | --- | --- | --- | --- |
 | Put a known picture on the screen | [first-screen](first-screen/README.md) | `a500`, `a1200` | A copper list sets the background on three bands of lines. No bitplanes. |
+| Move objects over a background | [blitter-objects](blitter-objects/README.md) | `a500` | The blitter saves, draws and restores 20 masked objects over four planes. Interleaved or separate planes. No double buffering. |
 
 A result on one emulator configuration does not establish another model or
 physical hardware. Each example names its own targets and the procedure that
