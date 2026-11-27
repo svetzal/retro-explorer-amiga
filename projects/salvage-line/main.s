@@ -18,7 +18,10 @@ BPLCON2  equ $104
 BPL1MOD  equ $108
 BPL2MOD  equ $10a
 BPL1PTH  equ $0e0
+SPR0CTL  equ $142
+SPRCTL_STRIDE equ 8
 COLOR00  equ $180
+PRODUCTION_FRAMES equ 16
 PLANES   equ 4
 PLANE_BYTES equ 8000
 
@@ -38,6 +41,7 @@ start:
         bsr     test_free_yard
     endif
         bsr     paint_frame
+        bsr     draw_cargo
         bsr     draw_pointer
 
         lea     planes,a1
@@ -68,6 +72,15 @@ start:
         dbra    d2,.colour
 
         move.w  #$07ff,DMACON(a5)   ; clear the old DMA channel enables
+        ; DMA off can leave an armed sprite repeating one row.
+        ; Hardware Reference Manual ch. 4 (Displaying a Sprite), app. A/B.
+        lea     SPR0CTL(a5),a0
+        moveq   #7,d1
+        moveq   #0,d0
+.sprite:
+        move.w  d0,(a0)
+        addq.l  #SPRCTL_STRIDE,a0
+        dbra    d1,.sprite
         lea     copper,a0
         move.l  a0,COP1LC(a5)
     ifnd PLANES_OFF
@@ -88,14 +101,17 @@ start:
         bra.s   hold
     endif
     ifd TEST_YARD
+    ifnd MOTION_DEMO
         bra.s   hold
+    endif
     endif
 .frame:
         bsr     next_frame
         bsr     draw_pointer
+        bsr     erase_cargo
         bsr     read_mouse
         addq.b  #1,timer
-        cmpi.b  #16,timer
+        cmpi.b  #PRODUCTION_FRAMES,timer
         bcs.s   .draw
         clr.b   timer
         bsr     advance_line
@@ -106,6 +122,7 @@ start:
         clr.b   redraw
         bsr     paint_frame
 .pointer:
+        bsr     draw_cargo
         bsr     draw_pointer
         bra.s   .frame
 hold:
@@ -127,6 +144,7 @@ paint_frame:
 
         include "tutorial.s"
         include "yard.s"
+        include "cargo.s"
 
         section display,DATA_C
 copper:
@@ -164,6 +182,8 @@ yard_buttons:
         incbin "art/yard.bin",PLANES*PLANE_BYTES+YARD_TILE_COUNT*TILE_BYTES,4*BUTTON_BYTES
 yard_layout:
         incbin "art/yard.bin",PLANES*PLANE_BYTES+YARD_TILE_COUNT*TILE_BYTES+4*BUTTON_BYTES,YARD_CELLS
+cargo_art:
+        incbin "art/cargo.bin"
         section yard_blanks,BSS
 blank_message:
         ds.b    MESSAGE_BYTES

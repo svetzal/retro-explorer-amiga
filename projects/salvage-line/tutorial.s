@@ -22,7 +22,7 @@ TOOL_COUNT  equ 6
 YARD_TOOLS  equ 4
 YARD_CELLS  equ 40
 MESSAGE_BYTES equ PLANES*14*32
-TILE_COUNT  equ TOOL_COUNT*5
+TILE_COUNT  equ TOOL_COUNT*2
 MESSAGE_COUNT equ 1+TOOL_COUNT*2+YARD_TOOLS
 DIGIT_COUNT equ 7
 CURSOR_X    equ YARD_X+32
@@ -194,11 +194,11 @@ advance_line:
         cmpi.b  #6,d2
         beq.s   .plastic_bin
         cmpi.b  #7,d2
-        beq.s   .steel_bin
+        beq     .steel_bin
         moveq   #0,d0
         move.b  (a2,d7.w),d0
         cmpi.b  #$ff,d0
-        beq.s   .next
+        beq     .next
         cmpi.w  #SORTER_CELL,d7
         bne.s   .transfer
         move.b  sorter_output,d1
@@ -212,6 +212,17 @@ advance_line:
         bne.s   .next
         move.b  d1,(a1,d0.w)
         clr.b   (a1,d7.w)
+        moveq   #2,d3                  ; west input
+        move.w  d0,d4
+        sub.w   d7,d4
+        cmpi.w  #1,d4
+        beq.s   .arrival
+        moveq   #3,d3                  ; north input on the steel bend
+.arrival:
+        lea     cargo_entry,a3
+        move.b  d3,(a3,d0.w)
+        lea     cargo_age,a3
+        clr.b   (a3,d0.w)
         cmpi.w  #SORTER_CELL,d7
         bne.s   .next
         eori.b  #1,sorter_output
@@ -238,13 +249,14 @@ advance_line:
         tst.b   GATHER_CELL(a1)
         bne     .done
         move.b  #SCRAP,GATHER_CELL(a1)
+        move.b  #CARGO_CENTRE,cargo_entry+GATHER_CELL
+        clr.b   cargo_age+GATHER_CELL
 .done:
         rts
 
 ; Draw the yard, the recommended pad, the palette selection and the status.
 paint_yard:
         lea     buildings,a3
-        lea     items,a4
         lea     blueprint,a6
         lea     pad_order,a2
         move.l  a2,-(sp)
@@ -258,12 +270,10 @@ paint_yard:
         move.b  (a3,d7.w),d0
         beq.s   .blueprint
         subq.w  #2,d0
-        lsl.w   #2,d0
-        add.b   (a4,d7.w),d0
         bra.s   .tile
 .blueprint:
         move.b  (a6,d7.w),d0
-        addi.w  #TOOL_COUNT*4-2,d0
+        addi.w  #TOOL_COUNT-2,d0
 .tile:
         mulu.w  #TILE_BYTES,d0
         lea     tiles,a0

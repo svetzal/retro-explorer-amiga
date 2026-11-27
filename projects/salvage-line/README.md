@@ -75,6 +75,15 @@ Click **Lift** to reclaim parts. Click a placed part to return it to stock.
 Any item on that part drops out of the line. Select a part to build again.
 Deliver three items to each bin to complete the yard.
 
+## Preview the conveyor motion
+
+```sh
+uv run python scripts/amiga.py run projects/salvage-line --variant motion-demo
+```
+
+The demo opens a working line in the second yard. The belts continue to
+move items after both bins reach 3/3. Close Amiberry to quit.
+
 ## Contract
 
 - Model: Amiga 500 (starter default).

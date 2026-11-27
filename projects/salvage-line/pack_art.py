@@ -274,7 +274,7 @@ def ground_tile(seed: int, feature: str = "") -> Image.Image:
     return image
 
 
-def yard_tile(kind: int, item: int = 0, *, blueprint: bool = False) -> Image.Image:
+def yard_tile(kind: int, *, blueprint: bool = False) -> Image.Image:
     image = ground_tile(42)
     d = ImageDraw.Draw(image)
     if blueprint:
@@ -291,7 +291,6 @@ def yard_tile(kind: int, item: int = 0, *, blueprint: bool = False) -> Image.Ima
         return image
 
     draw_building(d, kind)
-    draw_item(d, item)
     return image
 
 
@@ -362,7 +361,7 @@ def draw_free_yard(image: Image.Image) -> None:
             image.paste(finish_tile(tile, kind), (64 + column * 24, 38 + row * 24))
 
 
-def directional_tile(kind: int, facing: int, item: int) -> Image.Image:
+def directional_tile(kind: int, facing: int) -> Image.Image:
     machine, draw = canvas((32, 32), 16)
     draw_building(draw, kind)
     if kind in (2, 4):
@@ -374,7 +373,6 @@ def directional_tile(kind: int, facing: int, item: int) -> Image.Image:
     machine = machine.rotate(-90 * (facing % 4))
     ground = ground_tile(42)
     ground.paste(machine, mask=Image.fromarray((np.asarray(machine) != 16).astype("uint8") * 255))
-    draw_item(ImageDraw.Draw(ground), item)
     return finish_tile(ground, kind)
 
 
@@ -382,8 +380,7 @@ def pack_free_yard() -> None:
     artwork = [encode(backdrop(free_yard=True))]
     for kind in range(2, 6):
         for facing in range(8 if kind == 5 else 4):
-            for item in range(4):
-                artwork.append(encode(directional_tile(kind, facing, item)))
+            artwork.append(encode(directional_tile(kind, facing)))
     artwork.append(encode(finish_tile(ground_tile(42), 0)))
     blank, _ = canvas((24, 24))
     artwork.append(encode(blank))
@@ -397,7 +394,7 @@ def pack_free_yard() -> None:
 
 
 def pack_art() -> None:
-    tiles = [finish_tile(yard_tile(kind, item), kind) for kind in range(2, 8) for item in range(4)]
+    tiles = [finish_tile(yard_tile(kind), kind) for kind in range(2, 8)]
     tiles.extend(finish_tile(yard_tile(kind, blueprint=True), kind, 5) for kind in range(2, 8))
     screen = backdrop()
     # The first entry restores the terrain when the overlay closes.
@@ -425,6 +422,21 @@ def pack_art() -> None:
     (ART / "tutorial.bin").write_bytes(data)
 
 
+def pack_cargo() -> None:
+    sprites = []
+    for kind in range(1, 4):
+        image, draw = canvas((32, 32), 16)
+        draw_item(draw, kind)
+        sprite = image.crop((11, 10, 24, 21)).resize((8, 6), Image.Resampling.NEAREST)
+        pixels = np.asarray(sprite)
+        opaque = pixels != 16
+        for plane in range(4):
+            bits = ((pixels >> plane) & 1) & opaque
+            sprites.append(np.packbits(np.stack((opaque, bits), axis=1), axis=2).tobytes())
+    (ART / "cargo.bin").write_bytes(b"".join(sprites))
+
+
 if __name__ == "__main__":
     pack_art()
     pack_free_yard()
+    pack_cargo()

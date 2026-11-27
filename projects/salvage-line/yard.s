@@ -6,8 +6,8 @@ TURN_X       equ 112
 LIFT_X       equ 176
 PREVIEW_X    equ 240
 BUTTON_BYTES equ PLANES*16*8
-GROUND_TILE  equ 80
-YARD_TILE_COUNT equ 82
+GROUND_TILE  equ 20
+YARD_TILE_COUNT equ GROUND_TILE+2
 
         section code,CODE
 
@@ -197,12 +197,14 @@ yard_input:
         rts
 
 advance_yard:
+    ifnd MOTION_DEMO
         cmpi.b  #GOAL,plastic_total
         bne.s   .tick
         cmpi.b  #GOAL,steel_total
         bne.s   .tick
         rts
 .tick:
+    endif
         lea     yard_buildings,a0
         lea     yard_facing,a1
         lea     yard_items,a2
@@ -232,6 +234,10 @@ advance_yard:
         cmpi.w  #PILE_CELL,d0
         bne     .stalled
         move.b  #SCRAP,(a3,d7.w)
+        lea     cargo_entry,a6
+        move.b  #CARGO_CENTRE,(a6,d7.w)
+        lea     cargo_age,a6
+        clr.b   (a6,d7.w)
         bra     .next
 .route:
         cmpi.b  #4,d6
@@ -253,9 +259,9 @@ advance_yard:
         cmpi.b  #7,d2
         beq.s   .steel
         cmpi.b  #3,d2
-        bcs.s   .stalled
+        bcs     .stalled
         cmpi.b  #5,d2
-        bhi.s   .stalled
+        bhi     .stalled
         cmpi.b  #4,d2
         bne.s   .check_port
         cmpi.b  #SCRAP,d5
@@ -272,6 +278,10 @@ advance_yard:
         tst.b   (a3,d0.w)
         bne.s   .next
         move.b  d5,(a3,d0.w)
+        lea     cargo_entry,a6
+        move.b  d4,(a6,d0.w)
+        lea     cargo_age,a6
+        clr.b   (a6,d0.w)
         bra.s   .sent
 .plastic:
         cmpi.b  #PLASTIC,d5
@@ -302,13 +312,11 @@ advance_yard:
         dbra    d7,.commit
         rts
 
-; d0 = building type, d1 = orientation, d2 = item. Return tile index in d0.
+; d0 = building type, d1 = orientation. Return tile index in d0.
 free_tile_index:
         subq.w  #2,d0
-        lsl.w   #4,d0
-        lsl.w   #2,d1
+        lsl.w   #2,d0
         add.w   d1,d0
-        add.w   d2,d0
         rts
 
 paint_free_yard:
@@ -323,11 +331,8 @@ paint_free_yard:
         cmpi.b  #5,d0
         bhi.s   .next                   ; bins and rocks are also fixed
         lea     yard_facing,a0
-        lea     yard_items,a1
         moveq   #0,d1
-        moveq   #0,d2
         move.b  (a0,d7.w),d1
-        move.b  (a1,d7.w),d2
         bsr     free_tile_index
         bra.s   .compare
 .ground:
@@ -395,7 +400,6 @@ paint_yard_controls:
         ble.s   .blank
         moveq   #0,d1
         move.b  yard_turn,d1
-        moveq   #0,d2
         bsr     free_tile_index
         bra.s   .preview
 .blank:
@@ -418,6 +422,9 @@ warning_colour:
 
     ifd TEST_YARD
 test_free_yard:
+    ifd MOTION_DEMO
+        bsr     enter_yard
+    else
         move.w  #NEXT_X+8,d0
         move.w  #TOOL_Y+8,d1
         bsr     click_screen
@@ -430,7 +437,9 @@ test_free_yard:
         move.w  #18,d7
         bsr.s   test_click_cell
     endif
+    endif
         lea     test_layout,a6
+    ifnd MOTION_DEMO
         bsr.s   test_route
         moveq   #125,d0
 .tick:
@@ -439,6 +448,7 @@ test_free_yard:
         move.w  (sp)+,d0
         dbra    d0,.tick
         rts
+    endif
 
 test_route:
 .next:
@@ -478,8 +488,10 @@ test_click_cell:
         bra     click_screen
 
     ifd SOUTH_ROUTE
+    ifnd MOTION_DEMO
 misplaced_belt:
         dc.b    18,3,2,-1
+    endif
     endif
 test_layout:
     ifd STALLED_ROUTE

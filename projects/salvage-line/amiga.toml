@@ -55,3 +55,6 @@ defines = ["TEST_LINE", "TEST_YARD", "SOUTH_ROUTE"]
 
 [variants.stalled-route]
 defines = ["TEST_LINE", "TEST_YARD", "STALLED_ROUTE"]
+
+[variants.motion-demo]
+defines = ["TEST_YARD", "SOUTH_ROUTE", "MOTION_DEMO"]
