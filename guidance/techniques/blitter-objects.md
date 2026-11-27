@@ -121,9 +121,6 @@ in `node012A`), so the DMA takes about 1.7 lines. The measured 4.4 lines show
 that the CPU setup takes most of the time. The setup code was in slow RAM,
 which is on the chip bus.
 
-Measured result: the frame has 263 lines (beam lines 0 to 262) in this
-configuration.
-
 ## Failure cases
 
 - **A save pointer that moves too little.** An interleaved save blit writes
@@ -157,5 +154,9 @@ configuration.
   the beam is outside the objects, is a different practice.
 - **Physical hardware and other chip sets.** All results are from Amiberry
   on an emulated A500 with OCS. ECS and AGA are not tested.
+- **Frame length.** A lab program saw beam lines 0 to 262, so 263 lines in
+  a frame. No check repeats this yet, and no source in this repository
+  states it. A check that records the highest 9-bit beam line would settle
+  it.
 - **Smaller objects.** An object of 8 pixels still needs a 2-word blit. Its
   cost is not measured separately.

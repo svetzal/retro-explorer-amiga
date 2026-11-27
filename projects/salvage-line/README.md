@@ -189,9 +189,8 @@ second word is the number of items.
 
 Measured in Amiberry on 2026-11-26: 11 items used 74 lines, about 7 lines
 for each item. The CPU method used 197 lines for the same 11 items. The
-measured NTSC frame has 263 lines, so about 35 items fit in one frame with
-no other work. The CPU part that finds each item's position is now most of
-the cost.
+CPU part that finds each item's position is now most of the cost. The
+number of lines in one NTSC frame is still an open question in the guide.
 
 ## Display sources
 
