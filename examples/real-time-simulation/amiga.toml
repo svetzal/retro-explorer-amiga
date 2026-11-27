@@ -1,0 +1,75 @@
+# Settings for scripts/amiga.py. Paths are relative to this folder.
+source = "main.s"
+cpu = "68000"
+
+# Copied from the target tables in guidance/starter/toolchain.md.
+[targets.a500]
+model = "A500"
+kickstart = ["kick13"]
+video = "ntsc"
+cpu = "68000"
+chipset = "ocs"
+chip_kib = 512
+slow_kib = 512
+fast_kib = 0
+
+[check]
+checkpoint = 1
+seconds = 60
+
+# The program writes the address of its result block at $108.
+[check.memory]
+frames = { at = "data", size = 4 }
+wraps = { at = "data", offset = 4, size = 2 }
+torn = { at = "data", offset = 6, size = 2 }
+phase = { at = "data", offset = 8, size = 1 }
+retries = { at = "data", offset = 10, size = 2 }
+pictures = { at = "data", offset = 12, size = 4 }
+cost = { at = "data", offset = 16, size = 8 }
+steps = { at = "data", offset = 24, size = 4 }
+belt = { at = "data", offset = 28, size = 16 }
+total = { at = "data", offset = 44, size = 4 }
+
+# The variations.
+[variants.step-in-server]
+defines = ["STEP_IN_SERVER"]
+
+[variants.disable]
+defines = ["DISABLE"]
+
+[variants.intena]
+defines = ["INTENA_HOLD"]
+
+# The same three snapshots with a long copy (cost-slow measures it), so that
+# a step often comes inside the copy. The long hold-off is only for the check.
+[variants.slow-retry]
+defines = ["SLOW"]
+
+[variants.slow-disable]
+defines = ["SLOW", "DISABLE"]
+
+[variants.slow-intena]
+defines = ["SLOW", "INTENA_HOLD"]
+
+# Measurements: snapshot them and read cost.bin.
+[variants.cost]
+defines = ["COST"]
+
+[variants.cost-server]
+defines = ["COST", "STEP_IN_SERVER"]
+
+[variants.cost-slow]
+defines = ["COST", "SLOW"]
+
+# Failure controls: each check must FAIL.
+[variants.main-step]
+defines = ["MAIN_STEP"]
+control = true
+
+[variants.no-server]
+defines = ["NO_SERVER"]
+control = true
+
+[variants.slow-unprotected]
+defines = ["SLOW", "UNPROTECTED"]
+control = true
