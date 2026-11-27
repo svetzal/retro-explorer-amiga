@@ -75,6 +75,30 @@ Click **Lift** to reclaim parts. Click a placed part to return it to stock.
 Any item on that part drops out of the line. Select a part to build again.
 Deliver three items to each bin to complete the yard.
 
+## Rates and queues
+
+Each building has an entry rate and an exit rate. A building holds one
+item. It accepts a new item only when its entry rate allows it. It sends
+its item only when its exit rate allows it.
+
+| Building | Entry | Exit |
+| --- | --- | --- |
+| Gatherer | From the junk pile | One item every 2 ticks |
+| Belt or bend | One item every tick | One item every tick |
+| Sorter | One item every 3 ticks | One item every tick |
+| Bin | One item every tick | None |
+
+A tick is 16 frames. A full belt moves as one train, one cell each tick.
+When the next building accepts items more slowly than they arrive, the
+items stop on the belt in a queue. When the queue reaches the building
+that supplies the belt, that building cannot send its item. The gatherer
+then stops until there is space. A queue is not a fault, so it shows no
+amber edge.
+
+The gatherer sends faster than the sorter accepts. A single line
+from the gatherer to the sorter fills up, and the gatherer then waits
+for the sorter.
+
 ## Preview the conveyor motion
 
 ```sh
@@ -82,7 +106,8 @@ uv run python scripts/amiga.py run projects/salvage-line --variant motion-demo
 ```
 
 The demo opens a working line in the second yard. The belts continue to
-move items after both bins reach 3/3. Close Amiberry to quit.
+move items after both bins reach 3/3. Scrap stops in a queue in front of
+the sorter. Close Amiberry to quit.
 
 ## Contract
 
@@ -124,11 +149,16 @@ leaves out one piece. It must fail the complete-line check.
 uv run python scripts/amiga.py check projects/salvage-line --variant north-route
 uv run python scripts/amiga.py check projects/salvage-line --variant south-route
 uv run python scripts/amiga.py check projects/salvage-line --variant stalled-route
+uv run python scripts/amiga.py check projects/salvage-line --variant backlog
 ```
 
 The route tests build two working lines around the central rock. The south
 route also reclaims a misplaced belt. The stalled route faces a belt the
 wrong way. It checks that the gatherer reports a stall.
+
+The backlog test builds the north route and runs it after both bins are
+full. Scrap must fill the two cells in front of the sorter and the bend
+after the gatherer. The gatherer must not show a stall.
 
 ## Display sources
 

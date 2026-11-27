@@ -183,6 +183,7 @@ advance_line:
         cmpi.b  #GOAL,steel_total
         beq     .done
 .run:
+        bsr     tick_rates
         lea     buildings,a0
         lea     items,a1
         lea     exits,a2
@@ -209,6 +210,8 @@ advance_line:
         tst.b   (a0,d0.w)
         beq.s   .next
         tst.b   (a1,d0.w)
+        bne.s   .next
+        bsr     transfer_ready
         bne.s   .next
         move.b  d1,(a1,d0.w)
         clr.b   (a1,d7.w)
@@ -547,7 +550,7 @@ test_line:
         bsr     click_screen              ; an occupied pad uses no more stock
         bra.s   .place
 .placed:
-        moveq   #31,d6
+        moveq   #63,d6
 .tick:
         bsr     advance_line
         dbra    d6,.tick

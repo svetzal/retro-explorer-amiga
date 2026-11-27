@@ -29,6 +29,10 @@ stage = { at = "data", offset = 74, size = 1 }
 free_yard = { at = "data", offset = 76, size = 40 }
 facing = { at = "data", offset = 116, size = 40 }
 gatherer_stall = { at = "data", offset = 253, size = 1 }
+# yard_items for the two cells in front of the sorter, and for the cell
+# after the gatherer, on the north route.
+sorter_queue = { at = "data", offset = 166, size = 2 }
+gatherer_queue = { at = "data", offset = 174, size = 1 }
 
 [variants.complete-line]
 defines = ["TEST_LINE"]
@@ -55,6 +59,9 @@ defines = ["TEST_LINE", "TEST_YARD", "SOUTH_ROUTE"]
 
 [variants.stalled-route]
 defines = ["TEST_LINE", "TEST_YARD", "STALLED_ROUTE"]
+
+[variants.backlog]
+defines = ["TEST_LINE", "TEST_YARD", "BACKLOG"]
 
 [variants.motion-demo]
 defines = ["TEST_YARD", "SOUTH_ROUTE", "MOTION_DEMO"]

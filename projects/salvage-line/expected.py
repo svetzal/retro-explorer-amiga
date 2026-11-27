@@ -17,7 +17,7 @@ def expected_free_yard(variant: str) -> dict[str, bytes]:
         facing[23] = 5
         for cell in (13, 14, 21, 22):
             buildings[cell] = 3
-        if variant == "north-route":
+        if variant in ("north-route", "backlog"):
             buildings[10:13] = bytes([5, 3, 4])
             buildings[20] = 5
             facing[10], facing[18] = 4, 3
@@ -30,7 +30,13 @@ def expected_free_yard(variant: str) -> dict[str, bytes]:
             stock = [0, 1, 0, 0, 0, 0]
         active = 5
     stalled = variant == "stalled-route"
+    queues = {}
+    if variant == "backlog":
+        # The gatherer sends faster than the sorter accepts. Scrap fills
+        # the belt in front of the sorter and the bend after the gatherer.
+        queues = {"sorter_queue": bytes([1, 1]), "gatherer_queue": bytes([1])}
     return {
+        **queues,
         "stage": bytes([255]),
         "free_yard": bytes(buildings),
         "facing": bytes(facing),
@@ -42,7 +48,7 @@ def expected_free_yard(variant: str) -> dict[str, bytes]:
 
 
 def expected_memory(variant: str | None = None) -> dict[str, bytes]:
-    if variant in ("north-route", "south-route", "stalled-route"):
+    if variant in ("north-route", "south-route", "stalled-route", "backlog"):
         return expected_free_yard(variant)
     built = variant in ("complete-line", "missing-bend")
     pads = [0] * 8 + [1, 2, 3, 3, 4, 3, 3, 6] + [0, 0, 0, 0, 5, 3, 3, 7]

@@ -145,6 +145,7 @@ paint_frame:
         include "tutorial.s"
         include "yard.s"
         include "cargo.s"
+        include "rates.s"
 
         section display,DATA_C
 copper:
