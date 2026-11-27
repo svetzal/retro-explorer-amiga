@@ -31,6 +31,8 @@ WORLD_TILE  equ 2*PLANES*TILE_SIZE*4    ; two copies of 24 rows x 4 planes x 2 w
 WORLD_PIXELS equ WORLD_SIZE*TILE_SIZE
 VIEW_MAX_X  equ WORLD_PIXELS-VIEW_WIDTH
 VIEW_MAX_Y  equ WORLD_PIXELS-VIEW_HEIGHT
+SCROLL_SPEED equ 2                      ; pixels for each frame
+MAX_PAN_FRAMES equ 4
 
 ; More fields of a display buffer (main.s BUF_*).
 BUF_RING    equ 32
@@ -59,6 +61,11 @@ enter_world:
         clr.b   active_tool
         move.w  #VIEW_START_X,view_x
         move.w  #VIEW_START_Y,view_y
+    ifd KEY_TEST
+        move.w  #VIEW_MAX_X-4,view_x    ; for the check only: near the far corner
+        move.w  #VIEW_MAX_Y-4,view_y
+    endif
+        move.w  sim_frames,pan_frames
         lea     buf0,a0
         lea     wcopper0,a1
         bsr.s   .buffer
@@ -83,6 +90,57 @@ enter_world:
         move.l  (a1)+,(a2)+
         dbra    d0,.copy
         bra     build_world_copper
+
+; Move the view by the held keys: SCROLL_SPEED pixels for each frame since
+; the last picture, so the speed stays the same when a picture takes more
+; than one frame. Keep the view inside the world.
+pan_view:
+        move.w  sim_frames,d0
+        move.w  d0,d1
+        sub.w   pan_frames,d0
+        move.w  d1,pan_frames
+        bne.s   .some
+        moveq   #1,d0                   ; no counted frame: the first picture
+.some:
+        cmpi.w  #MAX_PAN_FRAMES,d0
+        bls.s   .frames
+        moveq   #MAX_PAN_FRAMES,d0
+.frames:
+        mulu.w  #SCROLL_SPEED,d0
+        move.b  keys_held,d1
+        btst    #HELD_RIGHT,d1
+        beq.s   .left
+        add.w   d0,view_x
+.left:
+        btst    #HELD_LEFT,d1
+        beq.s   .down
+        sub.w   d0,view_x
+.down:
+        btst    #HELD_DOWN,d1
+        beq.s   .up
+        add.w   d0,view_y
+.up:
+        btst    #HELD_UP,d1
+        beq.s   .clamp
+        sub.w   d0,view_y
+.clamp:
+    ifnd NO_CLAMP
+        lea     view_x,a0
+        move.w  #VIEW_MAX_X,d1
+        bsr.s   .limit
+        lea     view_y,a0
+        move.w  #VIEW_MAX_Y,d1
+.limit:
+        tst.w   (a0)
+        bpl.s   .high
+        clr.w   (a0)
+.high:
+        cmp.w   (a0),d1
+        bge.s   .inside
+        move.w  d1,(a0)
+.inside:
+    endif
+        rts
 
 ; a0 = hidden buffer. Draw the tiles that its view lacks, then write the
 ; view into its Copper list.
@@ -454,6 +512,7 @@ VIEW_START_X equ 64*TILE_SIZE-VIEW_WIDTH/2
 VIEW_START_Y equ 64*TILE_SIZE-VIEW_HEIGHT/2
 view_x:     dc.w    VIEW_START_X        ; the world pixel at the view's top left
 view_y:     dc.w    VIEW_START_Y
+pan_frames: dc.w    0                   ; sim_frames at the last pan
 n_left:     dc.w    0
 n_right:    dc.w    0
 n_top:      dc.w    0
@@ -470,6 +529,10 @@ world_head:
 ; Steps, then dx and dy for each step. It crosses tile columns and rows in
 ; both directions and the ring wrap in both directions.
 pan_path:
+    ifd KEY_TEST
+        dc.w    66,0,0                  ; the keys move the view (keys.s)
+        dc.w    0
+    endif
         dc.w    40,3,0
         dc.w    60,0,2
         dc.w    30,-2,-3

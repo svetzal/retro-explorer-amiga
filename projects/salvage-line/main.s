@@ -81,6 +81,7 @@ start:
         jsr     WaitBlit(a6)
         move.l  4.w,a6
         jsr     Forbid(a6)
+        bsr     init_keys
         lea     CUSTOM,a5
         move.w  #$8240,DMACON(a5)   ; set master and blitter DMA for the first draw
         lea     planes,a0           ; both buffers start with the same picture
@@ -215,6 +216,11 @@ game_frame:
         bsr     hold_state
         bsr     erase_cargo
         bsr     read_mouse
+        tst.b   world_mode
+        beq.s   .keys_done
+        bsr     poll_keys
+        bsr     pan_view
+.keys_done:
     ifd MAIN_STEP
         bsr     line_frame              ; failure control: one step each 5 pictures
     endif
@@ -443,6 +449,7 @@ paint_frame:
         include "sim.s"
         include "world.s"
         include "view.s"
+        include "keys.s"
 
         section display,DATA_C
 ; The start of each Copper list. BPLCON2 $24 puts every sprite in front of

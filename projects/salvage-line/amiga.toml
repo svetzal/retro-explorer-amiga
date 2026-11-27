@@ -160,6 +160,15 @@ control = true
 defines = ["WORLD_PAN", "NO_WRAP"]
 control = true
 
+# Synthetic WASD matrices for 66 pictures, from near the far corner of the
+# world. The view pans 2 pixels for each held key and stays in the world.
+[variants.world-keys]
+defines = ["WORLD_PAN", "KEY_TEST"]
+
+[variants.no-clamp]
+defines = ["WORLD_PAN", "KEY_TEST", "NO_CLAMP"]
+control = true
+
 # The world view in play, behind a build switch: Next Yard opens the world.
 [variants.world-view]
 defines = ["WORLD_VIEW"]

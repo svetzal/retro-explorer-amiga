@@ -118,8 +118,14 @@ is rows 144 to 199 of the screen bitmap, and it does not move.
   memory for them. Scrub grows in about one cell of eight.
 
 Build the `world-view` variant to try it. In that build, Next Yard opens
-the world instead of the second yard. The view does not move yet, and you
-cannot place buildings in it yet.
+the world instead of the second yard. Hold W, A, S or D to move the view.
+You cannot place buildings in the world yet.
+
+The keys come from keyboard.device `KBD_READMATRIX`, read once for each
+picture inside the state hold ([keys.s](keys.s)), as the keyboard input
+guide describes. The view moves 2 pixels for each frame since the last
+picture, so its speed stays the same when a picture takes two frames. The
+view stays inside the world.
 
 ```sh
 uv run python scripts/amiga.py run projects/salvage-line --variant world-view
@@ -140,6 +146,12 @@ and the plane pointers in the shown Copper list. These controls must fail:
 uv run python scripts/amiga.py check projects/salvage-line --variant world-pan
 uv run python scripts/amiga.py check projects/salvage-line --variant no-wrap
 ```
+
+The `world-keys` check gives the key reader synthetic matrices for 66
+pictures. It starts near the far corner of the world, holds S and D into
+the edge, then W and A, then A, then S. The view and both rings must agree
+with the model. The `no-clamp` control lets the view leave the world. It
+must fail.
 
 ## Rates, capacity and queues
 

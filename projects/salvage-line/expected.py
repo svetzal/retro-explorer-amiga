@@ -474,17 +474,46 @@ def view_copper(x: int, y: int, ring: int) -> bytes:
 REPORT_BYTES = 16
 
 
-def expected_world_view(data: int) -> dict[str, bytes]:
-    world = generate_world()
-    art = WORLD_ART.read_bytes()
-    rings = [bytearray(RING_BYTES), bytearray(RING_BYTES)]
-    held: list[tuple[int, int, int, int] | None] = [None, None]
+def pan_views() -> list[tuple[int, int]]:
+    """The view of each picture on the scripted path."""
     x, y = VIEW_START
     views = [(x, y)]
     for steps, dx, dy in PAN_PATH:
         for _ in range(steps):
             x, y = x + dx, y + dy
             views.append((x, y))
+    return views
+
+
+# The keys test: synthetic held keys for each picture, with no counted
+# frames, so each picture pans SCROLL_SPEED pixels. The view stays inside
+# the world.
+SCROLL_SPEED = 2
+VIEW_MAX = (WORLD_SIZE * TILE - VIEW[0], WORLD_SIZE * TILE - VIEW[1])
+KEY_SCRIPT = [(4, "SD"), (30, "WA"), (20, "A"), (10, "S"), (2, "")]
+KEY_STEP = {"W": (0, -1), "A": (-1, 0), "S": (0, 1), "D": (1, 0)}
+
+
+def key_views() -> list[tuple[int, int]]:
+    x, y = VIEW_MAX[0] - 4, VIEW_MAX[1] - 4
+    views = [(x, y)]
+    for pictures, keys in KEY_SCRIPT:
+        for _ in range(pictures):
+            for key in keys:
+                dx, dy = KEY_STEP[key]
+                x += dx * SCROLL_SPEED
+                y += dy * SCROLL_SPEED
+            x = min(max(x, 0), VIEW_MAX[0])
+            y = min(max(y, 0), VIEW_MAX[1])
+            views.append((x, y))
+    return views
+
+
+def expected_world_view(data: int, views: list[tuple[int, int]]) -> dict[str, bytes]:
+    world = generate_world()
+    art = WORLD_ART.read_bytes()
+    rings = [bytearray(RING_BYTES), bytearray(RING_BYTES)]
+    held: list[tuple[int, int, int, int] | None] = [None, None]
     for picture, (x, y) in enumerate(views):
         buffer = picture % 2
         left, right, top, bottom = needed(x, y)
@@ -495,6 +524,7 @@ def expected_world_view(data: int) -> dict[str, bytes]:
                 if not inside:
                     draw_tile(rings[buffer], art, world, column, row)
         held[buffer] = (left, right, top, bottom)
+    x, y = views[-1]
     shown = (len(views) - 1) % 2
     ring = data + REPORT_BYTES + RING_PAD + shown * RING_BYTES
     report = x.to_bytes(2, "big") + y.to_bytes(2, "big") + view_copper(x, y, ring)
@@ -505,7 +535,9 @@ def expected_memory(variant: str | None = None, data: int = 0) -> dict[str, byte
     if variant in ("world", "wrong-seed"):
         return {"world": generate_world()}
     if variant in ("world-pan", "shared-edges", "wrong-delay", "no-wrap"):
-        return expected_world_view(data)
+        return expected_world_view(data, pan_views())
+    if variant in ("world-keys", "no-clamp"):
+        return expected_world_view(data, key_views())
     shown = {"pointer": pointer_words(variant)}
     if variant in ("flicker-audit", "draw-shown"):
         # Every frame draws into the hidden buffer only.
