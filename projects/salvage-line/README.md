@@ -131,6 +131,8 @@ view stays inside the world.
 uv run python scripts/amiga.py run projects/salvage-line --variant world-view
 ```
 
+The `world-start` variant starts in the world, with no tutorial.
+
 The `world-pan` check moves the view along a path of 162 pictures. The
 path crosses tile columns, tile rows and the ring wrap in both directions.
 The check compares both rings, byte for byte, with a model in

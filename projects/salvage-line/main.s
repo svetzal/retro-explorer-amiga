@@ -103,6 +103,9 @@ start:
     ifd WORLD_PAN
         bsr     enter_world
     endif
+    ifd WORLD_START
+        bsr     enter_world         ; to try the world without the tutorial
+    endif
     ifd TEST_LINE
         bsr     test_line
     endif

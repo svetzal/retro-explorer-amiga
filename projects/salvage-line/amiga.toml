@@ -173,6 +173,10 @@ control = true
 [variants.world-view]
 defines = ["WORLD_VIEW"]
 
+# To try the world: start in it, with no tutorial.
+[variants.world-start]
+defines = ["WORLD_VIEW", "WORLD_START"]
+
 # A measurement, not a test: snapshot it and read cargo_cost.bin.
 [variants.cargo-cost]
 defines = ["TEST_LINE", "TEST_YARD", "BACKLOG", "CARGO_COST"]
