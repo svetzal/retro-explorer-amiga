@@ -39,7 +39,6 @@ MOVED = 0x80
 STALL = 0xFF  # the game sets a stall flag with st
 EAST, SOUTH, WEST, NORTH = range(4)
 GRID_WIDTH = 8
-SLOT_STRIDE = 40  # the game keeps 40 back, 40 middle and 40 front slots
 # The README table. A wait of n steps lets the next item through n steps on.
 CAPACITY = {GATHERER: 1, BELT: 3, SORTER: 1, BEND: 3, PLASTIC_BIN: 2, STEEL_BIN: 2}
 ENTRY = {BELT: 1, SORTER: 10, BEND: 1, PLASTIC_BIN: 1, STEEL_BIN: 1}
@@ -167,26 +166,69 @@ class Line:
             self.middle[cell] = self.back[cell] | MOVED
             self.back[cell] = 0
 
-    def memory(self) -> dict[str, bytes]:
-        def padded(values: list[int]) -> bytes:
-            return bytes(values + [0] * (SLOT_STRIDE - self.cells))
 
-        return {
-            "slots": padded(self.back) + padded(self.middle) + padded(self.front),
-            "stalled": padded(self.stalled),
-            "bins": bytes([self.totals[PLASTIC_BIN], self.totals[STEEL_BIN]]),
-            "sorter_output": bytes([self.sorter_output]),
-        }
-
-
-def line_memory(
-    buildings: bytes, facing: bytes, steps: int, past_goal: bool = False
-) -> dict[str, bytes]:
-    """Run the model, then check it against the stated goals."""
+def run_line(buildings: bytes, facing: bytes, steps: int, past_goal: bool = False) -> Line:
     line = Line(buildings, facing)
     for _ in range(steps):
         line.step(past_goal)
-    return line.memory()
+    return line
+
+
+# --- The game's building list ---------------------------------------------
+# The game does not keep a grid. It keeps a list of up to 64 buildings,
+# numbered in the order that they were added, with one 64-byte field for
+# each value, and two maps of the 8 x 5 cells: the terrain and the number
+# of the building on each cell plus one (tutorial.s, the state block). The
+# adapter below converts the model's grid into that layout.
+LIST_SIZE = 64
+MAP_CELLS = 40
+TUTORIAL_TERRAIN = {8: JUNK}
+# The second yard (art/yard.bin): junk, rocks and the two fixed bins.
+YARD_TERRAIN = {1: 8, 5: 8, 15: 6, 16: 1, 19: 8, 31: 7, 37: 8, 38: 8}
+# The order in which the tests add buildings gives their numbers. The
+# tutorial test (tutorial.s test_line) clicks the pads in pad_order.
+TUTORIAL_ORDER = [9, 10, 11, 12, 13, 14, 15, 20, 21, 22, 23]
+# enter_yard (yard.s) adds the fixed bins in cell order. Then the route
+# tests click the cells of test_layout (yard.s). The south route first
+# places a belt on cell 18 and lifts it again. It was the last building,
+# so the next building gets its number.
+YARD_BINS = [15, 31]
+YARD_ROUTES = {
+    "stalled-route": [17, 18],
+    "north-route": [17, 18, 10, 11, 12, 13, 14, 20, 21, 22, 23],
+    "south-route": [17, 18, 26, 27, 28, 20, 12, 13, 14, 21, 22, 23],
+}
+YARD_ROUTES["backlog"] = YARD_ROUTES["north-route"]
+
+
+def list_memory(line: Line, order: list[int], terrain: dict[int, int]) -> dict:
+    """The model's state in the game's layout: building n is on order[n]."""
+    holders = [cell for cell in range(line.cells) if line.kind[cell] in CAPACITY]
+    if sorted(order) != holders:
+        raise AssertionError(f"the order {order} does not cover {holders}")
+
+    def field(values: list[int]) -> bytes:
+        return bytes([values[cell] for cell in order] + [0] * (LIST_SIZE - len(order)))
+
+    occupancy = bytearray(MAP_CELLS)
+    for number, cell in enumerate(order):
+        occupancy[cell] = number + 1
+    ground = bytearray(MAP_CELLS)
+    for cell, kind in terrain.items():
+        ground[cell] = kind
+    return {
+        "terrain": bytes(ground),
+        "occupancy": bytes(occupancy),
+        "buildings": len(order).to_bytes(2, "big"),
+        "building_type": field(line.kind),
+        "building_facing": field(line.facing),
+        "building_column": field([cell % GRID_WIDTH for cell in range(line.cells)]),
+        "building_row": field([cell // GRID_WIDTH for cell in range(line.cells)]),
+        "slots": field(line.back) + field(line.middle) + field(line.front),
+        "stalled": field(line.stalled),
+        "bins": bytes([line.totals[PLASTIC_BIN], line.totals[STEEL_BIN]]),
+        "sorter_output": bytes([line.sorter_output]),
+    }
 
 
 def free_yard_layout(variant: str) -> tuple[bytes, bytes]:
@@ -198,7 +240,7 @@ def free_yard_layout(variant: str) -> tuple[bytes, bytes]:
 def build_free_yard(variant: str) -> tuple[bytes, bytes, list[int], int]:
     buildings = bytearray(40)
     facing = bytearray(40)
-    for cell, kind in {1: 8, 5: 8, 15: 6, 16: 1, 19: 8, 31: 7, 37: 8, 38: 8}.items():
+    for cell, kind in YARD_TERRAIN.items():
         buildings[cell] = kind
     buildings[17] = 2
     if variant == "stalled-route":
@@ -226,11 +268,17 @@ def build_free_yard(variant: str) -> tuple[bytes, bytes, list[int], int]:
     return bytes(buildings), bytes(facing), stock, active
 
 
+def free_yard_memory(variant: str, steps: int, past_goal: bool) -> dict:
+    buildings, facing = free_yard_layout(variant)
+    line = run_line(buildings, facing, steps, past_goal)
+    return list_memory(line, YARD_BINS + YARD_ROUTES[variant], YARD_TERRAIN)
+
+
 def expected_free_yard(variant: str) -> dict[str, bytes]:
-    buildings, facing, stock, active = build_free_yard(variant)
+    _, _, stock, active = build_free_yard(variant)
     stalled = variant == "stalled-route"
     # The test builds the route, runs 300 steps, then clears the moved marks.
-    line = line_memory(buildings, facing, 300, variant == "backlog")
+    line = free_yard_memory(variant, 300, variant == "backlog")
     line["slots"] = bytes(b & ~MOVED & 0xFF for b in line["slots"])
     if line["bins"] != bytes([0, 0] if stalled else [GOAL, GOAL]):
         raise AssertionError(f"the model misses the goal: {line['bins']!r}")
@@ -246,8 +294,6 @@ def expected_free_yard(variant: str) -> dict[str, bytes]:
         **line,
         **queues,
         "stage": bytes([255]),
-        "free_yard": bytes(buildings),
-        "facing": bytes(facing),
         "inventory": bytes(stock),
         "palette": bytes([active, 0]),
         "gatherer_stall": bytes([255 if stalled else 0]),
@@ -314,8 +360,7 @@ def expected_real_time() -> dict[str, bytes]:
     are, so it runs 300 / 5 = 60 steps. No step runs while a picture holds
     the state.
     """
-    buildings, facing = free_yard_layout("backlog")
-    line = line_memory(buildings, facing, 300 + RT_FRAMES // 5, past_goal=True)
+    line = free_yard_memory("backlog", 300 + RT_FRAMES // 5, past_goal=True)
     steps = (RT_FRAMES // 5).to_bytes(2, "big")
     simulation = steps + bytes(2) + RT_FRAMES.to_bytes(2, "big")
     return {**line, "simulation": simulation}
@@ -338,7 +383,13 @@ def expected_memory(variant: str | None = None) -> dict[str, bytes]:
     if not built:
         pads = [0] * 8 + [1] + [0] * 15
     # The complete-line test places every pad, then runs 200 steps.
-    line = line_memory(bytes(pads), bytes(24), 200 if built else 0)
+    # The missing-bend control expects the complete line too, so it fails.
+    order = TUTORIAL_ORDER if built else []
+    line = list_memory(
+        run_line(bytes(pads), bytes(24), 200 if built else 0),
+        order,
+        TUTORIAL_TERRAIN,
+    )
     if built and line["bins"] != bytes([GOAL, GOAL]):
         raise AssertionError(f"the model misses the goal: {line['bins']!r}")
     palette = [7, 0] if built else [0, 0]
@@ -347,7 +398,6 @@ def expected_memory(variant: str | None = None) -> dict[str, bytes]:
     return {
         **shown,
         **line,
-        "yard": bytes(pads),
         "palette": bytes(palette),
         "inventory": bytes([0] * 6 if built else [1, 6, 1, 1, 1, 1]),
         "hover": bytes([4 if variant == "hover-tool" else 0]),

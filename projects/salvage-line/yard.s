@@ -36,25 +36,36 @@ enter_yard:
         bsr     .background
         lea     buf1,a2
         bsr     .background
+        ; The second yard is an 8 x 5 map. Its layout is the terrain.
+        move.w  #8,map_width
+        move.w  #YARD_CELLS/8,map_height
+        move.l  #terrain,map_terrain
+        move.l  #occupancy,map_occupancy
         lea     yard_layout,a0
-        lea     yard_buildings,a1
+        lea     terrain,a1
+        lea     occupancy,a3
         moveq   #YARD_CELLS-1,d0
 .layout:
         move.b  (a0)+,(a1)+
+        clr.b   (a3)+
         dbra    d0,.layout
-        lea     entry_wait,a0
-        moveq   #2*YARD_CELLS-1,d0
-.rates:
-        clr.b   (a0)+
-        dbra    d0,.rates
-        lea     slots,a0
-        move.w  #3*YARD_CELLS-1,d0
-.slots:
-        clr.b   (a0)+
-        dbra    d0,.slots
-        move.l  #yard_buildings,line_buildings
-        move.l  #yard_facing,line_facing
-        move.w  #YARD_CELLS,grid_cells
+        bsr     clear_list
+        ; The fixed bins hold items, so they are buildings in the list.
+        moveq   #0,d0
+        lea     terrain,a0
+.bins:
+        moveq   #0,d1
+        move.b  (a0,d0.w),d1
+        cmpi.b  #6,d1
+        bcs.s   .ground
+        cmpi.b  #7,d1
+        bhi.s   .ground
+        moveq   #0,d2
+        bsr     add_building
+.ground:
+        addq.w  #1,d0
+        cmpi.w  #YARD_CELLS,d0
+        bcs.s   .bins
         move.w  #FREE_YARD_Y,line_y
         lea     yard_stock,a0
         lea     inventory,a1
@@ -137,76 +148,45 @@ click_free_yard:
         bcc     .done
         divu.w  #TILE_SIZE,d0
         divu.w  #TILE_SIZE,d1
-        lsl.w   #3,d1
+        mulu.w  map_width,d1
         add.w   d1,d0
-        lea     yard_buildings,a1
         moveq   #0,d1
         move.b  active_tool,d1
         bmi.s   .lift
         beq     .done
+        movea.l map_terrain,a1
+        tst.b   (a1,d0.w)
+        bne     .done                   ; junk, rock or a fixed bin
+        movea.l map_occupancy,a1
         tst.b   (a1,d0.w)
         bne     .done
         lea     inventory-2,a0
         tst.b   (a0,d1.w)
         beq     .done
+        cmpi.w  #LIST_SIZE,building_count
+        bcc     .done
         subq.b  #1,(a0,d1.w)
-        move.b  d1,(a1,d0.w)
-        lea     yard_facing,a0
-        move.b  yard_turn,(a0,d0.w)
+        moveq   #0,d2
+        move.b  yard_turn,d2
+        bsr     add_building
         bra     .refresh
 .lift:
+        movea.l map_occupancy,a1
+        moveq   #0,d1
         move.b  (a1,d0.w),d1
-        subq.b  #2,d1
-        cmpi.b  #4,d1
-        bcc     .done
+        beq     .done
+        subq.w  #1,d1
+        lea     b_type,a0
+        moveq   #0,d2
+        move.b  (a0,d1.w),d2
+        subq.b  #2,d2
+        cmpi.b  #4,d2
+        bcc     .done                   ; the fixed bins stay
         lea     inventory,a0
-        addq.b  #1,(a0,d1.w)
-        clr.b   (a1,d0.w)
-        lea     slots,a0
-        clr.b   (a0,d0.w)
-        clr.b   SLOT_MIDDLE(a0,d0.w)
-        clr.b   SLOT_FRONT(a0,d0.w)
-        lea     yard_blocked,a0
-        clr.b   (a0,d0.w)
-        lea     entry_wait,a0
-        clr.b   (a0,d0.w)
-        clr.b   YARD_CELLS(a0,d0.w)     ; exit_wait follows entry_wait
+        addq.b  #1,(a0,d2.w)
+        move.w  d1,d0
+        bsr     remove_building
         bra     .refresh
-
-; d0 = cell, d1 = outward direction (east, south, west, north).
-; Return neighbour or -1. A port at an edge cannot wrap into the next row.
-yard_neighbour:
-        andi.w  #3,d1
-        beq.s   .east
-        cmpi.w  #2,d1
-        beq.s   .west
-        cmpi.w  #1,d1
-        beq.s   .south
-        subq.w  #8,d0
-        bpl.s   .done
-        bra.s   .edge
-.south:
-        addq.w  #8,d0
-        cmp.w   grid_cells,d0
-        bcs     .done
-        bra.s   .edge
-.east:
-        move.w  d0,d2
-        andi.w  #7,d2
-        cmpi.w  #7,d2
-        beq.s   .edge
-        addq.w  #1,d0
-        rts
-.west:
-        move.w  d0,d2
-        andi.w  #7,d2
-        beq.s   .edge
-        subq.w  #1,d0
-.done:
-        rts
-.edge:
-        moveq   #-1,d0
-        rts
 
 ; The input of a straight belt or sorter is opposite its primary output.
 ; A bend accepts from the previous direction, or the next when mirrored.
@@ -236,27 +216,32 @@ free_tile_index:
         add.w   d1,d0
         rts
 
+; Paint each cell of the view. A cell shows its building from the list,
+; or else its terrain. Each buffer caches the tile of each cell.
 paint_free_yard:
-        lea     yard_buildings,a6
         moveq   #YARD_CELLS-1,d7
 .cell:
+        movea.l map_occupancy,a0
         moveq   #0,d0
-        move.b  (a6,d7.w),d0
-        beq.s   .ground
-        cmpi.b  #2,d0
-        bcs.s   .next                   ; junk is in the background
-        cmpi.b  #5,d0
-        bhi.s   .next                   ; bins and rocks are also fixed
-        lea     yard_facing,a0
-        moveq   #0,d1
-        move.b  (a0,d7.w),d1
-        bsr     free_tile_index
-        bra.s   .compare
-.ground:
-        moveq   #GROUND_TILE,d0
-.compare:
-        lea     yard_blocked,a0
+        move.b  (a0,d7.w),d0
+        bne.s   .building
+        movea.l map_terrain,a0
         tst.b   (a0,d7.w)
+        bne.s   .next                   ; junk and rocks are in the background
+        moveq   #GROUND_TILE,d0
+        bra.s   .cache
+.building:
+        subq.w  #1,d0
+        move.w  d0,d6                   ; d6 = building
+        lea     b_type,a0
+        move.b  (a0,d6.w),d0
+        cmpi.b  #5,d0
+        bhi.s   .next                   ; the fixed bins are also in the background
+        moveq   #0,d1
+        move.b  b_facing-b_type(a0,d6.w),d1
+        bsr     free_tile_index
+        lea     b_stall,a0
+        tst.b   (a0,d6.w)
         beq.s   .cache
         bset    #8,d0
 .cache:
@@ -267,14 +252,14 @@ paint_free_yard:
         cmp.w   (a0,d2.w),d0
         beq.s   .next
         move.w  d0,(a0,d2.w)
+        move.w  d0,d5
         andi.w  #$ff,d0
         bsr     free_tile_source
         move.w  d7,d0
         bsr     cell_address
         lea     (FREE_YARD_Y-YARD_Y)*ROW_BYTES(a1),a1
         bsr     copy_tile
-        lea     yard_blocked,a0
-        tst.b   (a0,d7.w)
+        btst    #8,d5
         beq.s   .next
         move.w  d7,d0
         bsr     cell_address
@@ -409,8 +394,8 @@ test_click_cell:
 ; Time one erase and redraw of every item in raster lines, with the display
 ; on. Start at line 32 so that a short run cannot pass line 255.
 measure_cargo:
-        lea     slots,a0
-        move.w  #3*YARD_CELLS-1,d0
+        lea     b_back,a0
+        move.w  #3*LIST_SIZE-1,d0
         moveq   #0,d1
 .count:
         tst.b   (a0)+

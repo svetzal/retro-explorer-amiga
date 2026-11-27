@@ -20,43 +20,52 @@ checkpoint = 1
 seconds = 30
 
 [check.memory]
-yard = { at = "data", size = 24 }
-bins = { at = "data", offset = 24, size = 2 }
-palette = { at = "data", offset = 27, size = 2 }
-inventory = { at = "data", offset = 29, size = 6 }
-hover = { at = "data", offset = 35, size = 1 }
-stage = { at = "data", offset = 74, size = 1 }
-free_yard = { at = "data", offset = 76, size = 40 }
-facing = { at = "data", offset = 116, size = 40 }
-# yard_blocked starts at 276. This byte is the gatherer cell in the yard.
-gatherer_stall = { at = "data", offset = 293, size = 1 }
-# The slots start at 156: 40 back slots, 40 middle slots, 40 front slots.
-# On the north route, cells 10 and 11 feed the sorter. Cell 18 follows the
-# gatherer.
-sorter_queue_back = { at = "data", offset = 166, size = 2 }
-sorter_queue_middle = { at = "data", offset = 206, size = 2 }
-sorter_queue_front = { at = "data", offset = 246, size = 2 }
-gatherer_queue_back = { at = "data", offset = 174, size = 1 }
-gatherer_queue_middle = { at = "data", offset = 214, size = 1 }
-gatherer_queue_front = { at = "data", offset = 254, size = 1 }
-# All 120 slots: back, middle, then front. Bit 7 marks an item that moved.
-slots = { at = "data", offset = 156, size = 120 }
-# The stall flags (yard_blocked), one for each cell.
-stalled = { at = "data", offset = 276, size = 40 }
+# Offsets are from game_state in tutorial.s. The building list holds 64
+# buildings. Each field is 64 bytes, one byte for each building number.
+# The terrain map, then the occupancy map (building number + 1), one byte
+# for each cell of the 8 x 5 map. The tutorial uses the first 24 cells.
+terrain = { at = "data", size = 40 }
+occupancy = { at = "data", offset = 40, size = 40 }
+bins = { at = "data", offset = 80, size = 2 }
 # The material that the sorter sends next.
-sorter_output = { at = "data", offset = 26, size = 1 }
+sorter_output = { at = "data", offset = 82, size = 1 }
+palette = { at = "data", offset = 83, size = 2 }
+inventory = { at = "data", offset = 85, size = 6 }
+hover = { at = "data", offset = 91, size = 1 }
+stage = { at = "data", offset = 92, size = 1 }
+# The number of buildings in the list (a word).
+buildings = { at = "data", offset = 94, size = 2 }
+building_type = { at = "data", offset = 146, size = 64 }
+building_facing = { at = "data", offset = 210, size = 64 }
+# All 192 slots: 64 back slots, 64 middle slots, 64 front slots. Bit 7
+# marks an item that moved.
+slots = { at = "data", offset = 274, size = 192 }
+# The stall flags, one for each building.
+stalled = { at = "data", offset = 658, size = 64 }
+building_column = { at = "data", offset = 786, size = 64 }
+building_row = { at = "data", offset = 850, size = 64 }
+# In the second yard, buildings 0 and 1 are the fixed bins and building 2
+# is the gatherer. On the north route, buildings 4 and 5 (cells 10 and 11)
+# feed the sorter, and building 3 (cell 18) follows the gatherer.
+gatherer_stall = { at = "data", offset = 660, size = 1 }
+sorter_queue_back = { at = "data", offset = 278, size = 2 }
+sorter_queue_middle = { at = "data", offset = 342, size = 2 }
+sorter_queue_front = { at = "data", offset = 406, size = 2 }
+gatherer_queue_back = { at = "data", offset = 277, size = 1 }
+gatherer_queue_middle = { at = "data", offset = 341, size = 1 }
+gatherer_queue_front = { at = "data", offset = 405, size = 1 }
 # Raster lines, then the number of items drawn (two words).
-cargo_cost = { at = "data", offset = 398, size = 4 }
+cargo_cost = { at = "data", offset = 122, size = 4 }
 # The shown pointer sprite's SPR0POS and SPR0CTL words.
-pointer = { at = "data", offset = 402, size = 4 }
+pointer = { at = "data", offset = 126, size = 4 }
 # Audit frames, frames in which the shown bitmap changed.
-display_audit = { at = "data", offset = 406, size = 4 }
+display_audit = { at = "data", offset = 130, size = 4 }
 # Steps run by the software interrupt, steps that ran while a picture held
 # the state, and the frames that the interrupt counted.
-simulation = { at = "data", offset = 412, size = 6 }
+simulation = { at = "data", offset = 136, size = 6 }
 # A measurement, not compared: the pictures that the real-time build drew,
 # then the raster lines of its longest step.
-real_time_cost = { at = "data", offset = 418, size = 4 }
+real_time_cost = { at = "data", offset = 142, size = 4 }
 # The world map, in the world variants only.
 world = { at = "data", size = 16384 }
 

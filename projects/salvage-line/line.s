@@ -1,11 +1,24 @@
 ; One production step for the tutorial or the free yard.
-; Each cell has three slots along its path: back (entry), middle and front
-; (exit). The slots array holds all back slots, then all middle slots, then
-; all front slots. Bit 7 of a slot marks an item that moved in this step.
-; A cell is done when its slots are final for this step. A cell waits until
-; the cell it feeds is done, so a full belt moves up one slot as a train.
-SLOT_MIDDLE equ YARD_CELLS
-SLOT_FRONT  equ 2*YARD_CELLS
+; The step walks the building list (tutorial.s, b_type), not the cells of
+; the map, so its cost follows the number of buildings, not the map size.
+; Each building has three slots along its path: back (entry), middle and
+; front (exit). Bit 7 of a slot marks an item that moved in this step.
+; A building is done when its slots are final for this step. A building
+; waits until the building it feeds is done, so a full belt moves up one
+; slot as a train.
+;
+; In advance_line and the routines that it calls, these registers hold
+; field bases. A field of building Dn is then one (d8,An,Dn) access:
+;   a0 = b_type      a1 = b_facing     a2 = b_middle (SLOT_* offsets)
+;   a3 = the occupancy map             a4 = b_exit_wait (B_* offsets)
+;   a5 = b_done
+SLOT_BACK   equ b_back-b_middle
+SLOT_MIDDLE equ 0
+SLOT_FRONT  equ b_front-b_middle
+B_ENTRY_DIR equ b_entry_dir-b_exit_wait
+B_ENTRY_WAIT equ b_entry_wait-b_exit_wait
+B_EXIT_WAIT equ 0
+B_STALL     equ b_stall-b_exit_wait
 
         section code,CODE
 
@@ -39,54 +52,61 @@ advance_line:
 .run:
         bsr     tick_rates
         bsr     clear_moved
-        move.l  a5,-(sp)
-        movea.l line_buildings,a0
-        movea.l line_facing,a1
-        lea     slots,a2
-        lea     yard_blocked,a4
-        lea     yard_done,a5
-        move.w  grid_cells,d7
+        move.w  building_count,d7
+        beq.s   .empty
+        movem.l a3/a5,-(sp)
+        lea     b_type,a0
+        lea     b_facing,a1
+        lea     b_middle,a2
+        movea.l map_occupancy,a3
+        lea     b_exit_wait,a4
+        lea     b_done,a5
         subq.w  #1,d7
 .prepare:
-        clr.b   (a4,d7.w)
-        move.b  (a0,d7.w),d0
-        subq.b  #2,d0
-        cmpi.b  #6,d0
-        scc     (a5,d7.w)               ; only types 2 to 7 hold items
+        clr.b   B_STALL(a4,d7.w)
+        clr.b   (a5,d7.w)               ; every building in the list holds items
         dbra    d7,.prepare
         clr.b   force_hold
 .pass:
-        moveq   #0,d3                   ; step_cell sets it for each done cell
-        move.w  grid_cells,d7
+        moveq   #0,d3                   ; step_building sets it for each done one
+        move.w  building_count,d7
         subq.w  #1,d7
-.cell:
+.building:
         tst.b   (a5,d7.w)
         bne.s   .next
-        bsr     step_cell
+        bsr     step_building
 .next:
-        dbra    d7,.cell
+        dbra    d7,.building
         tst.b   d3
         bne.s   .pass
         tst.b   force_hold
         bne.s   .done
-        st      force_hold              ; a closed loop of cells holds its items
+        st      force_hold              ; a closed loop of buildings holds its items
         bra.s   .pass
 .done:
-        move.l  (sp)+,a5
+        movem.l (sp)+,a3/a5
+.empty:
         rts
 
+; Clear the moved mark of every slot in the list.
 clear_moved:
-        lea     slots,a6
-        move.w  #3*YARD_CELLS-1,d0
-.slot:
-        andi.b  #$7f,(a6)+
-        dbra    d0,.slot
+        move.w  building_count,d0
+        beq.s   .done
+        subq.w  #1,d0
+        lea     b_back,a6
+.building:
+        andi.b  #$7f,(a6)
+        andi.b  #$7f,b_middle-b_back(a6)
+        andi.b  #$7f,b_front-b_back(a6)
+        addq.l  #1,a6
+        dbra    d0,.building
+.done:
         rts
 
-; d0 = cell. Return its number of items in d2.
+; d0 = building. Return its number of items in d2.
 slot_count:
         moveq   #0,d2
-        tst.b   (a2,d0.w)
+        tst.b   SLOT_BACK(a2,d0.w)
         beq.s   .middle
         addq.w  #1,d2
 .middle:
@@ -100,9 +120,10 @@ slot_count:
 .done:
         rts
 
-; d7 = cell. Send the front item, close up the queue, then let a gatherer
-; pull new scrap. Return without a change when the next cell is not done.
-step_cell:
+; d7 = building. Send the front item, close up the queue, then let a
+; gatherer pull new scrap. Return without a change when the next building
+; is not done.
+step_building:
         moveq   #0,d6
         move.b  (a0,d7.w),d6
         cmpi.b  #6,d6
@@ -119,11 +140,15 @@ step_cell:
         addq.w  #1,d4                   ; the sorter sends steel to its right
 .output:
         andi.w  #3,d4
-        move.w  d7,d0
         move.w  d4,d1
-        bsr     yard_neighbour
+        bsr     building_neighbour
         tst.w   d0
         bmi     .stalled
+        moveq   #0,d2
+        move.b  (a3,d0.w),d2            ; the building on that cell, plus one
+        subq.w  #1,d2
+        bmi     .stalled                ; ground, junk or rock
+        move.w  d2,d0
         move.b  (a0,d0.w),d2
         cmpi.b  #6,d2
         bne.s   .steel_bin
@@ -158,9 +183,9 @@ step_cell:
         bne.s   .shift
         tst.b   (a5,d0.w)
         bne.s   .settled
-        rts                             ; decide after the next cell moves
+        rts                             ; decide after the next building moves
 .settled:
-        tst.b   (a2,d0.w)
+        tst.b   SLOT_BACK(a2,d0.w)
         bne.s   .shift                  ; its entry slot is full
         bsr     slot_count
         moveq   #0,d1
@@ -171,14 +196,13 @@ step_cell:
         bsr     transfer_ready
         bne.s   .shift
         bset    #7,d5
-        move.b  d5,(a2,d0.w)
+        move.b  d5,SLOT_BACK(a2,d0.w)
         clr.b   SLOT_FRONT(a2,d7.w)
-        lea     cargo_entry,a6
         eori.w  #2,d4
-        move.b  d4,(a6,d0.w)
+        move.b  d4,B_ENTRY_DIR(a4,d0.w)
         bra.s   .shift
 .stalled:
-        st      (a4,d7.w)
+        st      B_STALL(a4,d7.w)
 .shift:
         tst.b   SLOT_FRONT(a2,d7.w)
         bne.s   .back
@@ -195,11 +219,11 @@ step_cell:
 .back:
         tst.b   SLOT_MIDDLE(a2,d7.w)
         bne.s   .gather
-        move.b  (a2,d7.w),d5
+        move.b  SLOT_BACK(a2,d7.w),d5
         beq.s   .gather
         bset    #7,d5
         move.b  d5,SLOT_MIDDLE(a2,d7.w)
-        clr.b   (a2,d7.w)
+        clr.b   SLOT_BACK(a2,d7.w)
 .gather:
         cmpi.b  #2,d6
         bne.s   .resolved
@@ -210,21 +234,21 @@ step_cell:
         moveq   #0,d1
         move.b  (a1,d7.w),d1
         addq.w  #2,d1
-        bsr     yard_neighbour
+        bsr     building_neighbour
         tst.w   d0
         bmi.s   .no_pile
-        cmpi.b  #1,(a0,d0.w)
+        movea.l map_terrain,a6
+        cmpi.b  #1,(a6,d0.w)
         bne.s   .no_pile
-        move.b  #SCRAP|$80,(a2,d7.w)
+        move.b  #SCRAP|$80,SLOT_BACK(a2,d7.w)
         moveq   #0,d1
         move.b  (a1,d7.w),d1
         addq.w  #2,d1
         andi.w  #3,d1
-        lea     cargo_entry,a6
-        move.b  d1,(a6,d7.w)
+        move.b  d1,B_ENTRY_DIR(a4,d7.w)
         bra.s   .resolved
 .no_pile:
-        st      (a4,d7.w)
+        st      B_STALL(a4,d7.w)
 .resolved:
         st      (a5,d7.w)
         moveq   #1,d3
@@ -244,13 +268,136 @@ step_cell:
         addq.b  #1,(a6)
         bra     .back
 
+; d7 = building, d1 = outward direction (east, south, west, north).
+; Return the neighbour cell in d0, or -1. A port at an edge of the map
+; cannot wrap into the next row. Changes d1, d2 and a6.
+building_neighbour:
+        lea     b_cell,a6
+        move.w  d7,d2
+        add.w   d2,d2
+        move.w  (a6,d2.w),d0
+        lea     b_column,a6
+        moveq   #0,d2
+        andi.w  #3,d1
+        beq.s   .east
+        cmpi.w  #2,d1
+        beq.s   .west
+        move.b  b_row-b_column(a6,d7.w),d2
+        cmpi.w  #1,d1
+        beq.s   .south
+        tst.w   d2                      ; north
+        beq.s   .edge
+        sub.w   map_width,d0
+        rts
+.south:
+        addq.w  #1,d2
+        cmp.w   map_height,d2
+        bcc.s   .edge
+        add.w   map_width,d0
+        rts
+.east:
+        move.b  (a6,d7.w),d2
+        addq.w  #1,d2
+        cmp.w   map_width,d2
+        bcc.s   .edge
+        addq.w  #1,d0
+        rts
+.west:
+        tst.b   (a6,d7.w)
+        beq.s   .edge
+        subq.w  #1,d0
+        rts
+.edge:
+        moveq   #-1,d0
+        rts
+
+; d0 = cell, d1 = type, d2 = facing. Add a building on the cell, with empty
+; slots and no wait: the entries after the list are always zero. Return
+; Z clear when the list is full. Keep every register.
+add_building:
+        movem.l d3-d4/a6,-(sp)
+        move.w  building_count,d3
+        cmpi.w  #LIST_SIZE,d3
+        bcc.s   .full
+        addq.w  #1,building_count
+        lea     b_type,a6
+        move.b  d1,(a6,d3.w)
+        move.b  d2,b_facing-b_type(a6,d3.w)
+        movea.l map_occupancy,a6
+        move.b  d3,(a6,d0.w)
+        addq.b  #1,(a6,d0.w)            ; the map holds the number plus one
+        lea     b_cell,a6
+        move.w  d3,d4
+        add.w   d4,d4
+        move.w  d0,(a6,d4.w)
+        moveq   #0,d4
+        move.w  d0,d4
+        divu.w  map_width,d4            ; the row, and the column as remainder
+        lea     b_column,a6
+        move.b  d4,b_row-b_column(a6,d3.w)
+        swap    d4
+        move.b  d4,(a6,d3.w)
+        moveq   #0,d4                   ; Z set: added
+        bra.s   .out
+.full:
+        moveq   #1,d4
+.out:
+        movem.l (sp)+,d3-d4/a6          ; movem does not change the flags
+        rts
+
+; d0 = building. Remove it, so its items drop out of the line. The last
+; building moves into the free entry, so the list stays compact, and the
+; entry after the list becomes zero. Keep every register.
+remove_building:
+        movem.l d0-d2/a6,-(sp)
+        lea     b_cell,a6
+        move.w  d0,d1
+        add.w   d1,d1
+        move.w  (a6,d1.w),d1
+        movea.l map_occupancy,a6
+        clr.b   (a6,d1.w)
+        subq.w  #1,building_count
+        move.w  building_count,d1       ; the last building
+        cmp.w   d0,d1
+        beq.s   .clear
+        lea     b_type,a6
+        moveq   #LIST_FIELDS-1,d2
+.move:
+        move.b  (a6,d1.w),(a6,d0.w)
+        lea     LIST_SIZE(a6),a6
+        dbra    d2,.move
+        add.w   d0,d0                   ; a6 = b_cell, after the byte fields
+        add.w   d1,d1
+        move.w  (a6,d1.w),d2
+        move.w  d2,(a6,d0.w)
+        lsr.w   #1,d0
+        lsr.w   #1,d1
+        movea.l map_occupancy,a6
+        move.b  d0,(a6,d2.w)
+        addq.b  #1,(a6,d2.w)
+.clear:
+        lea     b_type,a6
+        moveq   #LIST_FIELDS-1,d2
+.zero:
+        clr.b   (a6,d1.w)
+        lea     LIST_SIZE(a6),a6
+        dbra    d2,.zero
+        add.w   d1,d1
+        clr.w   (a6,d1.w)
+        movem.l (sp)+,d0-d2/a6
+        rts
+
+; Empty the building list.
+clear_list:
+        clr.w   building_count
+        lea     b_type,a6
+        move.w  #LIST_BYTES/4-1,d0
+.clear:
+        clr.l   (a6)+
+        dbra    d0,.clear
+        rts
+
         section line_state,DATA
-line_buildings:
-        dc.l    buildings
-line_facing:
-        dc.l    tutorial_facing
-grid_cells:
-        dc.w    CELL_COUNT
 line_y:
         dc.w    YARD_Y
 force_hold:

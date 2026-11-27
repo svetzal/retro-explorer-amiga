@@ -25,6 +25,10 @@ MESSAGE_COUNT equ 1+TOOL_COUNT*2+YARD_TOOLS
 DIGIT_COUNT equ 7
 CURSOR_X    equ YARD_X+32
 CURSOR_Y    equ TOOL_Y-6
+; The building list (see the state block below).
+LIST_SIZE   equ 64                      ; the most buildings in the list
+LIST_FIELDS equ 12                      ; byte fields, before b_cell
+LIST_BYTES  equ (LIST_FIELDS+2)*LIST_SIZE
 
 init_tutorial:
         move.w  JOY0DAT(a5),old_mouse
@@ -140,16 +144,17 @@ click_screen:
         bcc.s   .done
         divu.w  #TILE_SIZE,d0
         divu.w  #TILE_SIZE,d1
-        lsl.w   #3,d1
+        mulu.w  map_width,d1
         add.w   d1,d0
         bra.s   place_piece
 .done:
         rts
 
-; d0 is a yard cell. A pad accepts its matching tool once.
+; d0 is a yard cell. A pad accepts its matching tool once. The part
+; becomes a building in the list.
 place_piece:
         lea     blueprint,a0
-        lea     buildings,a1
+        movea.l map_occupancy,a1
         move.b  (a0,d0.w),d1
         cmpi.b  #2,d1
         bcs.s   .done
@@ -161,8 +166,11 @@ place_piece:
         lea     inventory-2,a0
         tst.b   (a0,d1.w)
         beq.s   .done
+        cmpi.w  #LIST_SIZE,building_count
+        bcc.s   .done
         subq.b  #1,(a0,d1.w)
-        move.b  d1,(a1,d0.w)
+        moveq   #0,d2                   ; every tutorial part faces east
+        bsr     add_building
         clr.b   placement_error
         st      redraw
 .done:
@@ -174,7 +182,7 @@ place_piece:
 
 ; Draw the yard, the recommended pad, the palette selection and the status.
 paint_yard:
-        lea     buildings,a3
+        movea.l map_occupancy,a3
         lea     blueprint,a6
         lea     pad_order,a2
         move.l  a2,-(sp)
@@ -187,6 +195,8 @@ paint_yard:
         moveq   #0,d0
         move.b  (a3,d7.w),d0
         beq.s   .blueprint
+        lea     b_type-1,a0             ; the map holds the number plus one
+        move.b  (a0,d0.w),d0
         subq.w  #2,d0
         bra.s   .tile
 .blueprint:
@@ -453,11 +463,19 @@ target_colour:
         dc.b    -1,-1,0,-1                ; palette index 11 (teal)
 idle_colour:
         dc.b    0,-1,0,0                  ; palette index 2
+; The state block. The check reads it from game_state (amiga.toml).
 game_state:
-buildings:
+; The terrain of the current map, one byte for each cell, row by row:
+; 0 ground, 1 junk pile, 8 rock, and 6 and 7 for the fixed bins of the
+; second yard. The tutorial map is 8 x 3 cells, the second yard 8 x 5.
+terrain:
         dc.b    0,0,0,0,0,0,0,0
         dc.b    1,0,0,0,0,0,0,0
         dc.b    0,0,0,0,0,0,0,0
+        dcb.b   YARD_CELLS-CELL_COUNT,0
+; The occupancy map: the building on each cell, plus one. Zero is none.
+occupancy:
+        dcb.b   YARD_CELLS,0
 plastic_total:
         dc.b    0
 steel_total:
@@ -472,10 +490,23 @@ inventory:
         dc.b    1,6,1,1,1,1
 hover_tool:
         dc.b    0
+yard_mode:
+        dc.b    0
+yard_turn:
+        dc.b    0
         even
-; Every tutorial part faces east. The steel bend turns south to east.
-tutorial_facing:
-        dcb.b   CELL_COUNT,0
+building_count:
+        dc.w    0
+; The size of the current map in cells, and its two maps. The world will
+; use the same code with a 128 x 128 map.
+map_width:
+        dc.w    8
+map_height:
+        dc.w    CELL_COUNT/8
+map_terrain:
+        dc.l    terrain
+map_occupancy:
+        dc.l    occupancy
 mouse_x:
         dc.w    CURSOR_X
 mouse_y:
@@ -491,22 +522,6 @@ button_down:
 step_phase:
         dc.b    0
 redraw:
-        dc.b    0
-        even
-yard_mode:
-        dc.b    0
-        even
-yard_buildings:
-        dcb.b   YARD_CELLS,0
-yard_facing:
-        dcb.b   YARD_CELLS,0
-slots:
-        dcb.b   3*YARD_CELLS,0
-yard_blocked:
-        dcb.b   YARD_CELLS,0
-yard_drawn:
-        dcb.w   YARD_CELLS,-1
-yard_turn:
         dc.b    0
         even
 ; The cargo-cost build stores its measurement here.
@@ -537,3 +552,37 @@ pictures:
         dc.w    0
 step_lines:                     ; the longest step, in raster lines
         dc.w    0
+; The building list: the placed buildings and the fixed bins, numbered
+; from 0 to building_count - 1. Lift moves the last building into the
+; free entry, so the list has no gaps, and every entry after the list is
+; zero. Each field is a byte array of LIST_SIZE entries, indexed by the
+; building number, so (d8,An,Dn) reads a field in one instruction. The
+; fields are LIST_SIZE bytes apart, so one base register reaches four of
+; them with an 8-bit displacement. The three slot fields are adjacent, so
+; the check reads every slot as one region.
+b_type:                         ; 2 gatherer to 7 steel bin (rates.s)
+        dcb.b   LIST_SIZE,0
+b_facing:                       ; output direction, bit 2 = mirrored bend
+        dcb.b   LIST_SIZE,0
+b_back:                         ; the entry slot, bit 7 = moved this step
+        dcb.b   LIST_SIZE,0
+b_middle:
+        dcb.b   LIST_SIZE,0
+b_front:                        ; the exit slot
+        dcb.b   LIST_SIZE,0
+b_entry_dir:                    ; the side that the back item came from
+        dcb.b   LIST_SIZE,0
+b_entry_wait:                   ; steps until it accepts the next item
+        dcb.b   LIST_SIZE,0
+b_exit_wait:                    ; steps until it sends the next item
+        dcb.b   LIST_SIZE,0
+b_stall:                        ; -1 when its port has no valid connection
+        dcb.b   LIST_SIZE,0
+b_done:                         ; set when its slots are final for this step
+        dcb.b   LIST_SIZE,0
+b_column:
+        dcb.b   LIST_SIZE,0
+b_row:
+        dcb.b   LIST_SIZE,0
+b_cell:                         ; row x map_width + column, one word each
+        dcb.w   LIST_SIZE,0

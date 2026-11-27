@@ -17,12 +17,15 @@ BLTBMOD      equ $062
 BLTAMOD      equ $064
 BLTDMOD      equ $066
 CARGO_ROWS   equ 6
-CARGO_SLOTS  equ 3*YARD_CELLS
+CARGO_SLOTS  equ 3*LIST_SIZE
 CARGO_BLIT_ROWS equ CARGO_ROWS*PLANES
 CARGO_SIZE   equ CARGO_BLIT_ROWS<<6|2    ; two words wide, for the shift
 CARGO_BYTES  equ CARGO_BLIT_ROWS*4       ; one save, or one image or mask
 CARGO_SCREEN_MOD equ 40-4
 CARGO_DRAW   equ 10                      ; address, BLTCON1 shift, image
+    ifne LIST_SIZE-64
+        fail    "cargo_position divides by LIST_SIZE with a shift of 6"
+    endif
 
         section code,CODE
 
@@ -77,13 +80,22 @@ draw_cargo:
         movea.l hidden,a0
         movea.l BUF_SAVES(a0),a3
         movea.l BUF_DRAWS(a0),a4
-        lea     slots,a6
+        ; Walk the slots of the listed buildings only: the front slots,
+        ; then the middle, then the back. a2 is the index of the first
+        ; slot of the kind, and d7 = a2 + building.
+        lea     b_back,a6
         moveq   #0,d6
-        move.w  #CARGO_SLOTS-1,d7
+        movea.w #b_front-b_back,a2
+.kind:
+        move.w  building_count,d7
+        add.w   a2,d7
 .slot:
+        subq.w  #1,d7
+        cmp.w   a2,d7
+        blt     .kind_done
         moveq   #0,d5
         move.b  (a6,d7.w),d5
-        beq.s   .next
+        beq.s   .slot
         bsr     cargo_position
         andi.w  #$7f,d5
         ; d0/d1 are the centre of the item. Find its top-left word and shift.
@@ -112,8 +124,11 @@ draw_cargo:
         adda.w  d5,a0
         move.l  a0,(a4)+
         addq.w  #1,d6
-.next:
-        dbra    d7,.slot
+        bra.s   .slot
+.kind_done:
+        suba.w  #LIST_SIZE,a2
+        move.w  a2,d0
+        bpl.s   .kind
         movea.l hidden,a0
         move.w  d6,BUF_COUNT(a0)
         beq.s   .done
@@ -144,17 +159,17 @@ draw_cargo:
 .done:
         rts
 
-; A cell's path runs from its entry edge to the centre, then to its exit
-; edge. Slot centres sit 4, 12 and 20 pixels along it. A moved item lags
-; behind its slot and catches up by the next step, so it can start in the
-; previous cell. d7 = slot * YARD_CELLS + cell and d5 = slot contents.
-; Return screen coordinates in d0/d1. Preserve d5, d7, a4 and a6.
+; A building's path runs from its entry edge to the centre, then to its
+; exit edge. Slot centres sit 4, 12 and 20 pixels along it. A moved item
+; lags behind its slot and catches up by the next step, so it can start in
+; the previous cell. d7 = slot * LIST_SIZE + building and d5 = slot
+; contents. Return screen coordinates in d0/d1. Preserve d5-d7, a2, a4 and
+; a6.
 cargo_position:
-        moveq   #0,d2
+        move.w  d7,d3
+        andi.w  #LIST_SIZE-1,d3         ; d3 = building
         move.w  d7,d2
-        divu.w  #YARD_CELLS,d2
-        move.l  d2,d3
-        swap    d3                      ; d3 = cell, d2 = slot
+        lsr.w   #6,d2                   ; d2 = slot (LIST_SIZE is 64)
         lsl.w   #3,d2
         addq.w  #4,d2
         tst.b   d5
@@ -169,12 +184,13 @@ cargo_position:
         move.b  (a0,d0.w),d0
         sub.w   d0,d2
 .centre:
-        move.w  d3,d0
-        andi.w  #7,d0
+        lea     b_column,a0             ; the screen position of its cell
+        moveq   #0,d0
+        move.b  (a0,d3.w),d0
         mulu.w  #TILE_SIZE,d0
         addi.w  #YARD_X+TILE_SIZE/2,d0
-        move.w  d3,d1
-        lsr.w   #3,d1
+        moveq   #0,d1
+        move.b  b_row-b_column(a0,d3.w),d1
         mulu.w  #TILE_SIZE,d1
         add.w   line_y,d1
         addi.w  #TILE_SIZE/2,d1
@@ -182,7 +198,7 @@ cargo_position:
         bge.s   .outgoing
         neg.w   d2
         addi.w  #TILE_SIZE/2,d2
-        lea     cargo_entry,a0
+        lea     b_entry_dir,a0
         moveq   #0,d4
         move.b  (a0,d3.w),d4
         bra.s   .offset
@@ -202,12 +218,11 @@ cargo_position:
         add.w   d3,d1
         rts
 
-; d3 = cell, d5 = item. Return the exit direction in d4. Keep d0-d3.
+; d3 = building, d5 = item. Return the exit direction in d4. Keep d0-d3.
 cargo_output:
-        movea.l line_facing,a0
+        lea     b_type,a0
         moveq   #0,d4
-        move.b  (a0,d3.w),d4
-        movea.l line_buildings,a0
+        move.b  b_facing-b_type(a0,d3.w),d4
         cmpi.b  #4,(a0,d3.w)
         bne.s   .wrap
         cmpi.b  #STEEL,d5
@@ -239,8 +254,6 @@ cargo_draws0:
         ds.b    CARGO_DRAW*CARGO_SLOTS
 cargo_draws1:
         ds.b    CARGO_DRAW*CARGO_SLOTS
-cargo_entry:
-        ds.b    YARD_CELLS
 
         section cargo_saves,BSS_C
 cargo_saved0:

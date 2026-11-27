@@ -478,6 +478,10 @@ buf1:   dc.l    planes1,cargo_saved1,cargo_draws1,copper1,pointer1,yard_drawn1
         dc.w    0
         dc.b    0,0
         dc.l    buf0
+; The tile cache of each buffer: the tile last drawn in each cell of the
+; view, or -1.
+yard_drawn:
+        dcb.w   YARD_CELLS,-1
 yard_drawn1:
         dcb.w   YARD_CELLS,-1
 

@@ -195,19 +195,51 @@ stall.
 [expected.py](expected.py) holds a model of the production line in Python.
 It follows the rules in [Rates, capacity and queues](#rates-capacity-and-queues)
 and the ports in [Build your own line](#build-your-own-line). It does not
-copy the assembly. The assembly resolves cells in repeated passes. The model
-resolves each cell after the cell that it feeds.
+copy the assembly. The model uses a grid of cells and resolves each cell
+after the cell that it feeds. The game uses a list of buildings and
+resolves them in repeated passes.
 
 Each test runs the model for the same number of steps as the game. The
-check then compares the full line state with the model:
+model then converts its grid to the layout of the
+[building list](#the-building-list). The order in which the test adds
+the buildings gives their numbers. The check compares the full line state
+with the model:
 
+- the terrain map and the occupancy map,
+- the type, facing, column and row of each building,
 - every back, middle and front slot, with the moved mark,
-- the stall flag of each cell,
+- the stall flag of each building,
 - the totals of both bins,
 - the material that the sorter sends next.
 
 When you change a rule, change the README, the model and the game together.
 A test that disagrees with the model shows a fault in one of the three.
+
+## The building list
+
+The line does not examine each cell of the map. It keeps a list of the
+buildings, so the cost of a step follows the number of buildings. The
+world of 128 × 128 tiles can then use the same code.
+
+- The **terrain map** has one byte for each cell: ground, junk pile, rock,
+  or a fixed bin of the second yard.
+- The **occupancy map** has one byte for each cell: the number of the
+  building on the cell, plus one. Zero is no building.
+- The **building list** holds up to 64 buildings. Each building has its
+  column, row, type, facing, three slots, entry wait, exit wait, stall
+  flag and the side that its last item came from. The inventory allows
+  at most 15 buildings.
+
+The map width and height are variables: 8 × 3 cells in the tutorial and
+8 × 5 cells in the second yard. A port at an edge of the map has no
+neighbour.
+
+Each value of the list is an array of 64 bytes, one byte for each
+building number. A 68000 instruction reads the value of building *n*
+with one indexed access. When the second yard starts, the fixed bins go
+into the list first. A placed part goes to the end of the list. When you
+lift a part, the last building moves into its place, so the list has no
+gaps.
 
 ## Drawing cost
 
@@ -230,9 +262,9 @@ and one redraw of every item against the raster beam, with the display on.
 The first word of `cargo_cost.bin` is the number of raster lines. The
 second word is the number of items.
 
-Measured in Amiberry on 2026-11-26: 11 items used 75 lines, about 7 lines
-for each item. The CPU method used 197 lines for the same 11 items. The
-CPU part that finds each item's position is now most of the cost. An NTSC
+Measured in Amiberry on 2026-11-26: 11 items used 66 lines, about 6 lines
+for each item. Before the building list, the same 11 items used 75 lines.
+The CPU method used 197 lines. An NTSC
 frame has lines 0 to 262 (Hardware Reference Manual, node0053), so the
 cargo uses less than a third of a frame.
 
@@ -315,8 +347,9 @@ To measure the step, run
 `uv run python scripts/amiga.py snapshot projects/salvage-line --variant real-time`.
 The first word of `real_time_cost.bin` is the number of pictures. The
 second word is the raster lines of the longest step. Measured in Amiberry
-on 2026-11-26: 149 pictures in 300 frames, and 53 lines for the longest
-step, about a fifth of a frame.
+on 2026-11-26: 149 pictures in 300 frames, and 27 lines for the longest
+step, about a tenth of a frame. Before the building list, the longest
+step used 53 lines.
 
 ## Display sources
 
