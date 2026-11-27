@@ -254,6 +254,59 @@ def expected_free_yard(variant: str) -> dict[str, bytes]:
     }
 
 
+# --- The world -----------------------------------------------------------
+# An independent model of the rules at the top of world.s.
+WORLD_SIZE = 128
+WORLD_SEED = 0x5A1F0E37
+REGION = 16
+REGIONS = WORLD_SIZE // REGION
+PILE_CHANCE = 4
+PILE_MARGIN = 2
+ROCK_CHANCE = 32
+START_REGION = (REGIONS // 2) * REGIONS + REGIONS // 2
+WORLD_PILE, WORLD_ROCK = 1, 8
+
+
+class Random:
+    """A 32-bit xorshift generator with the shifts 13, 17 and 5."""
+
+    def __init__(self, seed: int) -> None:
+        self.state = seed
+
+    def below(self, n: int) -> int:
+        x = self.state
+        x ^= (x << 13) & 0xFFFFFFFF
+        x ^= x >> 17
+        x ^= (x << 5) & 0xFFFFFFFF
+        self.state = x
+        return (x >> 16) * n >> 16
+
+
+def generate_world(seed: int = WORLD_SEED) -> bytes:
+    rng = Random(seed)
+    world = bytearray(WORLD_SIZE * WORLD_SIZE)
+    for region in range(REGIONS * REGIONS):
+        has_pile = rng.below(PILE_CHANCE) == 0
+        column = rng.below(REGION - 2 * PILE_MARGIN)
+        row = rng.below(REGION - 2 * PILE_MARGIN)
+        if has_pile or region == START_REGION:
+            y = region // REGIONS * REGION + row + PILE_MARGIN
+            x = region % REGIONS * REGION + column + PILE_MARGIN
+            world[y * WORLD_SIZE + x] = WORLD_PILE
+    for y in range(WORLD_SIZE):
+        for x in range(WORLD_SIZE):
+            if rng.below(ROCK_CHANCE) or world[y * WORLD_SIZE + x]:
+                continue
+            near = [
+                world[(y + dy) * WORLD_SIZE + x + dx]
+                for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1))
+                if 0 <= x + dx < WORLD_SIZE and 0 <= y + dy < WORLD_SIZE
+            ]
+            if WORLD_PILE not in near:
+                world[y * WORLD_SIZE + x] = WORLD_ROCK
+    return bytes(world)
+
+
 def expected_real_time() -> dict[str, bytes]:
     """The backlog yard after 300 test steps, then 300 real frames.
 
@@ -269,6 +322,8 @@ def expected_real_time() -> dict[str, bytes]:
 
 
 def expected_memory(variant: str | None = None) -> dict[str, bytes]:
+    if variant in ("world", "wrong-seed"):
+        return {"world": generate_world()}
     shown = {"pointer": pointer_words(variant)}
     if variant in ("flicker-audit", "draw-shown"):
         # Every frame draws into the hidden buffer only.

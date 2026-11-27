@@ -57,6 +57,8 @@ simulation = { at = "data", offset = 412, size = 6 }
 # A measurement, not compared: the pictures that the real-time build drew,
 # then the raster lines of its longest step.
 real_time_cost = { at = "data", offset = 418, size = 4 }
+# The world map, in the world variants only.
+world = { at = "data", size = 16384 }
 
 [variants.complete-line]
 defines = ["TEST_LINE"]
@@ -107,6 +109,15 @@ control = true
 
 [variants.no-hold]
 defines = ["TEST_LINE", "TEST_YARD", "BACKLOG", "REAL_TIME", "NO_HOLD"]
+control = true
+
+# The world map that the fixed seed builds. In this variant the checkpoint
+# reports the address of the map, not of the game state.
+[variants.world]
+defines = ["WORLD_TEST"]
+
+[variants.wrong-seed]
+defines = ["WORLD_TEST", "WRONG_SEED"]
 control = true
 
 # A measurement, not a test: snapshot it and read cargo_cost.bin.

@@ -90,6 +90,14 @@ start:
         move.l  (a0)+,(a1)+
         dbra    d0,.twin
         move.l  #buf0,hidden
+        bsr     generate_world
+    ifd WORLD_TEST
+        lea     world_map,a0        ; for the check only: report the map
+        move.l  #1,CHECK+4.w
+        move.l  a0,CHECK+8.w
+        move.l  #"CHKP",CHECK.w
+        bra     hold
+    endif
         bsr     init_tutorial
     ifd TEST_LINE
         bsr     test_line
@@ -411,6 +419,7 @@ paint_frame:
         include "rates.s"
         include "line.s"
         include "sim.s"
+        include "world.s"
 
         section display,DATA_C
 ; The start of each Copper list. BPLCON2 $24 puts every sprite in front of

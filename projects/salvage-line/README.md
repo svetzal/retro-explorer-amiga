@@ -75,6 +75,30 @@ Click **Lift** to reclaim parts. Click a placed part to return it to stock.
 Any item on that part drops out of the line. Select a part to build again.
 Deliver three items to each bin to complete the yard.
 
+## The world
+
+The game builds a world of 128 × 128 tiles from a fixed seed in
+[world.s](world.s). The same seed always gives the same world. The world
+is not shown yet. It will replace the second yard.
+
+- **Trash piles** are rare and spread out. The world has 8 × 8 regions of
+  16 × 16 tiles. Each region has one chance in four of one pile, at least
+  2 tiles in from its edges. So two piles are always at least 4 tiles
+  apart. The region at the centre always has a pile.
+- **Rocks** cover about one ground tile in 32. A rock is never on a pile
+  or next to it, so a gatherer can always reach a pile.
+
+The seed `$5A1F0E37` gives 10 piles and 484 rocks.
+
+```sh
+uv run python scripts/amiga.py check projects/salvage-line --variant world
+uv run python scripts/amiga.py check projects/salvage-line --variant wrong-seed
+```
+
+The world check compares all 16384 tiles with a model of the same rules in
+[expected.py](expected.py). The `wrong-seed` control builds the world from
+another seed. It must fail.
+
 ## Rates, capacity and queues
 
 Each building has an entry rate, an exit rate and a capacity. It accepts
