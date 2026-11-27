@@ -354,7 +354,6 @@ def encode(image: Image.Image) -> bytes:
 
 
 def draw_free_yard(image: Image.Image) -> None:
-    ImageDraw.Draw(image).rectangle((63, 37, 256, 158), outline=7)
     for row, cells in enumerate(FREE_YARD):
         for column, kind in enumerate(cells):
             tile = ground_tile(42, "rock") if kind == 8 else yard_tile(kind)
