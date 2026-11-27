@@ -70,6 +70,9 @@ GLYPHS = {
     "4": (2, 6, 10, 18, 31, 2, 2),
     "5": (31, 16, 16, 30, 1, 1, 30),
     "6": (6, 8, 16, 30, 17, 17, 14),
+    "7": (31, 1, 2, 4, 8, 8, 8),
+    "8": (14, 17, 17, 14, 17, 17, 14),
+    "9": (14, 17, 17, 15, 1, 2, 12),
     "/": (1, 1, 2, 4, 8, 16, 16),
     " ": (0,) * 7,
 }
@@ -462,10 +465,22 @@ def world_tiles() -> list[Image.Image]:
 
 
 def world_hud() -> bytes:
-    """Screen rows 144-199 of the world: the palette of all six tools."""
+    """Screen rows 144-199 of the world: the resources and the palette."""
     image, draw = canvas((320, 200))
+    draw_text(image, (16, 147), "PLASTIC", 13)
+    draw_text(image, (112, 147), "STEEL", 14)
     draw_palette(draw, PALETTE_ICONS)
     return encode_screen(image.crop((0, 144, 320, 200)))
+
+
+def world_digits() -> bytes:
+    """Digits 0-9 for the resources, as the tutorial digits: 8 x 12."""
+    digits = []
+    for digit in range(10):
+        image, _ = canvas((8, 12))
+        draw_text(image, (1, 3), str(digit), 15)
+        digits.append(encode(image))
+    return b"".join(digits)
 
 
 def pack_world() -> None:
@@ -473,7 +488,7 @@ def pack_world() -> None:
 
     The first copy starts at bit 15 of the first word (an even tile column).
     The second starts 8 pixels later (an odd tile column). Two masks follow,
-    then the world HUD.
+    then the world HUD and the digits 0-9.
     """
     data = []
     for tile in world_tiles():
@@ -484,6 +499,7 @@ def pack_world() -> None:
     for mask in (b"\xff\xff\xff\x00", b"\x00\xff\xff\xff"):
         data.append(mask * (24 * 4))
     data.append(world_hud())
+    data.append(world_digits())
     (ART / "world.bin").write_bytes(b"".join(data))
 
 

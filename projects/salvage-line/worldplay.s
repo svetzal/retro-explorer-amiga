@@ -5,7 +5,8 @@
 ; The HUD is screen rows 144-199 (view.s). The palette of six tools is on
 ; the tool row (TOOL_Y), as in the tutorial. Right of it, the preview shows
 ; the selected tool and its facing: a click on it, or R, turns the tool.
-; Turn and Lift are buttons below the preview.
+; Turn and Lift are buttons below the preview. Above the palette are the
+; resources available: the plastic and the steel that the bins received.
 
 WORLD_PREVIEW_X equ 176
 WORLD_PREVIEW_Y equ 157
@@ -13,6 +14,8 @@ WORLD_TURN_X    equ 208
 WORLD_TURN_Y    equ 161
 WORLD_LIFT_X    equ 208
 WORLD_LIFT_Y    equ 180
+PLASTIC_DIGITS_X equ 64                 ; after the PLASTIC label of the HUD art
+STEEL_DIGITS_X  equ 152                 ; after the STEEL label
 
         section code,CODE
 
@@ -127,6 +130,36 @@ click_world:
 .lift_box:
         dc.w    WORLD_LIFT_X,WORLD_LIFT_Y,WORLD_LIFT_X+64,WORLD_LIFT_Y+16
 
+; d0 = an amount, a1 = the screen byte of its first digit. Draw four
+; digits, the last digit first.
+draw_resource:
+        andi.l  #$ffff,d0
+        lea     4(a1),a1
+        moveq   #3,d2
+.digit:
+        divu.w  #10,d0
+        swap    d0                      ; the remainder: this digit
+        subq.l  #1,a1
+        movem.l d0/d2/a1,-(sp)
+        mulu.w  #PLANES*12,d0
+        lea     world_digits,a0
+        adda.w  d0,a0
+        moveq   #PLANES-1,d0
+.plane:
+        moveq   #11,d1
+        move.l  a1,a2
+.row:
+        move.b  (a0)+,(a2)
+        lea     ROW_BYTES(a2),a2
+        dbra    d1,.row
+        lea     SCREEN_PLANE(a1),a1
+        dbra    d0,.plane
+        movem.l (sp)+,d0/d2/a1
+        clr.w   d0
+        swap    d0                      ; the quotient: the digits that remain
+        dbra    d2,.digit
+        rts
+
 ; R in the world: a click on Turn.
 turn_world:
         move.w  #WORLD_TURN_X+8,d0
@@ -136,6 +169,12 @@ turn_world:
 ; Paint the changing parts of the HUD into the hidden screen: the palette
 ; marks, the preview and the buttons.
 paint_world_hud:
+        move.w  resources,d0
+        screen  HUD_FIRST*ROW_BYTES+PLASTIC_DIGITS_X/8,a1
+        bsr     draw_resource
+        move.w  resources+2,d0
+        screen  HUD_FIRST*ROW_BYTES+STEEL_DIGITS_X/8,a1
+        bsr     draw_resource
         bsr     paint_palette
         lea     yard_buttons+BUTTON_BYTES,a0
         screen  WORLD_TURN_Y*ROW_BYTES+WORLD_TURN_X/8,a1

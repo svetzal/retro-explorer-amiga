@@ -46,6 +46,8 @@ slots = { at = "data", offset = 274, size = 192 }
 stalled = { at = "data", offset = 658, size = 64 }
 building_column = { at = "data", offset = 786, size = 64 }
 building_row = { at = "data", offset = 850, size = 64 }
+# The resources available in the world: plastic, then steel (two words).
+resources = { at = "data", offset = 1042, size = 4 }
 # In the second yard, buildings 0 and 1 are the fixed bins and building 2
 # is the gatherer. On the north route, buildings 4 and 5 (cells 10 and 11)
 # feed the sorter, and building 3 (cell 18) follows the gatherer.
@@ -203,9 +205,10 @@ defines = ["WORLD_START"]
 [variants.world-build]
 defines = ["WORLD_BUILD"]
 
-# The tutorial goal in the world: the line stops at 3 items in each bin.
-[variants.world-goal]
-defines = ["WORLD_BUILD", "WORLD_GOAL"]
+# The bins count into their own totals in the world, not into the
+# resources (and stop at the tutorial goal of 3).
+[variants.bin-totals]
+defines = ["WORLD_BUILD", "BIN_TOTALS"]
 control = true
 
 # The same build, then two pictures: both rings must show the buildings.

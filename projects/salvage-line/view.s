@@ -85,6 +85,7 @@ enter_world:
         clr.b   placement_error
         clr.b   plastic_total
         clr.b   steel_total
+        clr.l   resources
         move.w  #VIEW_START_X,view_x
         move.w  #VIEW_START_Y,view_y
     ifd KEY_TEST
@@ -656,6 +657,8 @@ pan_dy: dc.w    0
         section view_hud,DATA
 world_hud_art:
         incbin  "art/world.bin",(WORLD_TILES+1)*WORLD_TILE,(200-HUD_FIRST)*ROW_BYTES
+world_digits:
+        incbin  "art/world.bin",(WORLD_TILES+1)*WORLD_TILE+(200-HUD_FIRST)*ROW_BYTES,10*PLANES*12
 ; The stock in the world, for slots 1 to 6.
 world_stock:
         dc.b    4,60,4,30,4,4

@@ -51,7 +51,8 @@ MACHINES = (BELT, SORTER, BEND)
 
 class Line:
     def __init__(self, buildings: bytes, facing: bytes, world: bool = False) -> None:
-        # The world has no goal: the line never stops, and a bin counts to 255.
+        # The world has no goal: the line never stops. Its bins add to the
+        # resources, up to 9999 of each.
         self.world = world
         self.kind = list(buildings)
         self.facing = list(facing)
@@ -111,7 +112,7 @@ class Line:
             if self.middle[cell]:
                 # A bin counts the item at its centre.
                 self.middle[cell] = 0
-                limit = 255 if self.world else GOAL
+                limit = 9999 if self.world else GOAL
                 self.totals[kind] = min(limit, self.totals[kind] + 1)
             self.close_up(cell)
             self.done[cell] = True
@@ -604,7 +605,10 @@ def expected_world_build() -> dict[str, bytes]:
         # The test clears the moved marks after the last step.
         "slots": bytes(b & 0x7F for b in field(line.back) + field(line.middle) + field(line.front)),
         "stalled": field(line.stalled),
-        "bins": bytes([line.totals[PLASTIC_BIN], line.totals[STEEL_BIN]]),
+        # In the world the bins add to the resources, not to the bin totals.
+        "bins": bytes(2),
+        "resources": line.totals[PLASTIC_BIN].to_bytes(2, "big")
+        + line.totals[STEEL_BIN].to_bytes(2, "big"),
         "sorter_output": bytes([line.sorter_output]),
         "inventory": bytes(stock),
         # The last click was Lift: lift mode stays on. The spare belt's two
@@ -701,7 +705,7 @@ WORLD_AND_KEY_VARIANTS = {
     ("key-turns", "no-edge"): lambda data: KEY_TURNS,
     ("next-world",): lambda data: NEXT_WORLD,
     ("world-start",): lambda data: {"inventory": bytes(WORLD_STOCK)},
-    ("world-build", "world-goal"): lambda data: expected_world_build(),
+    ("world-build", "bin-totals"): lambda data: expected_world_build(),
     ("world-build-view", "no-pending"): expected_world_build_view,
     ("world-cargo", "cargo-low"): lambda data: expected_world_build_view(data, cargo=True),
 }

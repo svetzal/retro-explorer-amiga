@@ -588,3 +588,6 @@ b_row:
         dcb.b   LIST_SIZE,0
 b_cell:                         ; row x map_width + column, one word each
         dcb.w   LIST_SIZE,0
+; The resources available in the world: plastic, then steel.
+resources:
+        dc.w    0,0

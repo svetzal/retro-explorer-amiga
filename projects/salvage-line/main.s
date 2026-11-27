@@ -169,6 +169,7 @@ start:
         move.w  (sp)+,d0
         dbra    d0,.cargo_steps
         bsr     clear_moved
+        st      redraw              ; as a step in play does: repaint the HUD
         bsr     game_frame
         bsr     show_hidden
         bsr     game_frame

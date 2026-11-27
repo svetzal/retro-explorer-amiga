@@ -133,8 +133,10 @@ kind.
   blocks a cell.
 - Click **Lift**, then click a building to return it to stock.
 
-The line runs as in the yards, with no goal: it never stops, and each bin
-counts up to 255. The bin totals do not show yet.
+The line runs as in the yards, with no goal: it never stops. A bin does
+not keep a count. Each item that a bin receives adds one to the resources
+available: plastic or steel. The HUD shows both amounts above the palette.
+Each amount stops at 9999. All bins of one kind add to the same amount.
 [worldplay.s](worldplay.s) holds the world clicks and the HUD.
 
 The moving items are drawn in world pixels into the ring of the hidden
@@ -158,12 +160,12 @@ The world must open, with its own stock and an empty building list.
 The `world-build` check builds the tutorial line beside the pile at world
 cell (89, 72) with clicks, as a player does. It also places a spare belt,
 turns it and lifts it. Then it runs 300 steps. The building list, the
-slots, the bins and the stock must agree with the line model. The
+slots, the stock and the resources must agree with the line model. The
 `world-build-view` check draws two pictures after the build, and both
 rings must agree with the model. These controls must fail:
 
-- `world-goal` keeps the tutorial goal, so the line stops at 3 items in
-  each bin.
+- `bin-totals` counts into the bin totals of the tutorial, not into the
+  resources.
 - `no-pending` does not draw the changed cells again.
 
 The `world-cargo` check runs the line for 300 steps after the build, then

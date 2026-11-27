@@ -12,6 +12,7 @@
 ;   a0 = b_type      a1 = b_facing     a2 = b_middle (SLOT_* offsets)
 ;   a3 = the occupancy map             a4 = b_exit_wait (B_* offsets)
 ;   a5 = b_done
+MAX_RESOURCE equ 9999                   ; four digits in the world HUD
 SLOT_BACK   equ b_back-b_middle
 SLOT_MIDDLE equ 0
 SLOT_FRONT  equ b_front-b_middle
@@ -36,10 +37,8 @@ line_frame:
         rts
 
 advance_line:
-    ifnd WORLD_GOAL
         tst.b   world_mode
         bne.s   .run                    ; the world has no goal
-    endif
         cmpi.b  #GOAL,plastic_total
         bne.s   .run
         cmpi.b  #GOAL,steel_total
@@ -267,16 +266,25 @@ step_building:
         beq.s   .count
         lea     steel_total,a6
 .count:
+    ifnd BIN_TOTALS
         tst.b   world_mode
         bne.s   .world_count
+    endif
         cmpi.b  #GOAL,(a6)
         bcc     .back
         addq.b  #1,(a6)
         bra     .back
 .world_count:
-        cmpi.b  #255,(a6)
-        beq     .back
-        addq.b  #1,(a6)
+        ; In the world a bin adds to the resources that are available,
+        ; not to its own total. Plastic is the first word, steel the second.
+        lea     resources,a6
+        cmpi.b  #6,d6
+        beq.s   .resource
+        addq.l  #2,a6
+.resource:
+        cmpi.w  #MAX_RESOURCE,(a6)
+        bcc     .back
+        addq.w  #1,(a6)
         bra     .back
 
 ; d7 = building, d1 = outward direction (east, south, west, north).
