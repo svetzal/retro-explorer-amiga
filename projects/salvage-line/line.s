@@ -9,6 +9,19 @@ SLOT_FRONT  equ 2*YARD_CELLS
 
         section code,CODE
 
+; The line's clock. Call it once each frame. Every STEP_FRAMES frames it
+; runs one step. The drawing reads step_phase, the frames since the last
+; step, to place the items that moved in that step.
+line_frame:
+        addq.b  #1,step_phase
+        cmpi.b  #STEP_FRAMES,step_phase
+        bcs.s   .done
+        clr.b   step_phase
+        bsr     advance_line
+        st      redraw
+.done:
+        rts
+
 advance_line:
         cmpi.b  #GOAL,plastic_total
         bne.s   .run

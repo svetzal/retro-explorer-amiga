@@ -488,7 +488,7 @@ mouse_y_half:
         dc.w    CURSOR_Y*2
 button_down:
         dc.b    1
-timer:
+step_phase:
         dc.b    0
 redraw:
         dc.b    0

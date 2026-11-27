@@ -179,13 +179,7 @@ game_frame:
     endif
         bsr     erase_cargo
         bsr     read_mouse
-        addq.b  #1,timer
-        cmpi.b  #STEP_FRAMES,timer
-        bcs.s   .draw
-        clr.b   timer
-        bsr     advance_line
-        st      redraw
-.draw:
+        bsr     line_frame
         bsr     draw_hidden
     ifd AUDIT
         bsr     wait_blit
