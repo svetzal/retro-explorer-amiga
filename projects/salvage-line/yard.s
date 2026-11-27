@@ -340,10 +340,26 @@ test_free_yard:
         move.w  #18,d7
         bsr.s   test_click_cell
     endif
+    ifd LIFT_MIDDLE
+        lea     spare_belts,a6          ; two spare belts, then lift the first:
+        bsr.s   test_route              ; the last building fills its number
+        move.w  #LIFT_X+8,d0
+        move.w  #TOOL_Y+8,d1
+        bsr     click_screen
+        move.w  #27,d7
+        bsr.s   test_click_cell
+    endif
     endif
         lea     test_layout,a6
     ifnd MOTION_DEMO
         bsr.s   test_route
+    ifd LIFT_MIDDLE
+        move.w  #LIFT_X+8,d0            ; lift the other spare belt, which is
+        move.w  #TOOL_Y+8,d1            ; not the last building either
+        bsr     click_screen
+        move.w  #28,d7
+        bsr     test_click_cell
+    endif
         move.w  #299,d0
 .tick:
         move.w  d0,-(sp)
@@ -422,6 +438,10 @@ measure_cargo:
 misplaced_belt:
         dc.b    18,3,2,-1
     endif
+    endif
+    ifd LIFT_MIDDLE
+spare_belts:
+        dc.b    27,3,0,28,3,0,-1
     endif
 test_layout:
     ifd STALLED_ROUTE

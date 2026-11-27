@@ -179,11 +179,17 @@ uv run python scripts/amiga.py check projects/salvage-line --variant north-route
 uv run python scripts/amiga.py check projects/salvage-line --variant south-route
 uv run python scripts/amiga.py check projects/salvage-line --variant stalled-route
 uv run python scripts/amiga.py check projects/salvage-line --variant backlog
+uv run python scripts/amiga.py check projects/salvage-line --variant lift-middle
 ```
 
 The route tests build two working lines around the central rock. The south
 route also reclaims a misplaced belt. The stalled route faces a belt the
 wrong way. It checks that the gatherer reports a stall.
+
+The lift-middle test places two spare belts and lifts the first one. Then
+it builds the north route and lifts the second one. Neither is the last
+building in the list, so each lift moves the last building into the gap.
+The line must still match the model.
 
 The backlog test builds the north route and runs it after both bins are
 full. Scrap must fill all three slots of the two cells in front of the

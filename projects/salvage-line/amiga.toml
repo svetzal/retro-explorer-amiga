@@ -95,6 +95,10 @@ defines = ["TEST_LINE", "TEST_YARD", "SOUTH_ROUTE"]
 [variants.stalled-route]
 defines = ["TEST_LINE", "TEST_YARD", "STALLED_ROUTE"]
 
+# Lift two buildings that are not the last in the list.
+[variants.lift-middle]
+defines = ["TEST_LINE", "TEST_YARD", "LIFT_MIDDLE"]
+
 [variants.backlog]
 defines = ["TEST_LINE", "TEST_YARD", "BACKLOG"]
 

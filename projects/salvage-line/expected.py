@@ -201,6 +201,32 @@ YARD_ROUTES = {
 YARD_ROUTES["backlog"] = YARD_ROUTES["north-route"]
 
 
+def build_list(operations: list[tuple[str, int]]) -> list[int]:
+    """The building list after ("add", cell) and ("lift", cell) operations.
+
+    A new building goes at the end. Lift moves the last building into the
+    gap, so the list stays compact (README, "The building list").
+    """
+    order: list[int] = []
+    for operation, cell in operations:
+        if operation == "add":
+            order.append(cell)
+        else:
+            gap = order.index(cell)
+            order[gap] = order[-1]
+            order.pop()
+    return order
+
+
+# The lift-middle test adds belts on cells 27 and 28, lifts 27, builds the
+# north route, then lifts 28 (yard.s, LIFT_MIDDLE).
+YARD_ROUTES["lift-middle"] = build_list(
+    [("add", 27), ("add", 28), ("lift", 27)]
+    + [("add", cell) for cell in YARD_ROUTES["north-route"]]
+    + [("lift", 28)]
+)
+
+
 def list_memory(line: Line, order: list[int], terrain: dict[int, int]) -> dict:
     """The model's state in the game's layout: building n is on order[n]."""
     holders = [cell for cell in range(line.cells) if line.kind[cell] in CAPACITY]
@@ -253,7 +279,7 @@ def build_free_yard(variant: str) -> tuple[bytes, bytes, list[int], int]:
         facing[23] = 5
         for cell in (13, 14, 21, 22):
             buildings[cell] = 3
-        if variant in ("north-route", "backlog"):
+        if variant in ("north-route", "backlog", "lift-middle"):
             buildings[10:13] = bytes([5, 3, 4])
             buildings[20] = 5
             facing[10], facing[18] = 4, 3
@@ -295,7 +321,8 @@ def expected_free_yard(variant: str) -> dict[str, bytes]:
         **queues,
         "stage": bytes([255]),
         "inventory": bytes(stock),
-        "palette": bytes([active, 0]),
+        # Lift mode is the tool after the last lift.
+        "palette": bytes([255 if variant == "lift-middle" else active, 0]),
         "gatherer_stall": bytes([255 if stalled else 0]),
     }
 
@@ -376,7 +403,13 @@ def expected_memory(variant: str | None = None) -> dict[str, bytes]:
         return {**shown, "display_audit": audit}
     if variant in ("real-time", "main-step", "no-hold"):
         return {**shown, **expected_real_time()}
-    if variant in ("north-route", "south-route", "stalled-route", "backlog"):
+    if variant in (
+        "north-route",
+        "south-route",
+        "stalled-route",
+        "backlog",
+        "lift-middle",
+    ):
         return {**shown, **expected_free_yard(variant)}
     built = variant in ("complete-line", "missing-bend")
     pads = [0] * 8 + [1, 2, 3, 3, 4, 3, 3, 6] + [0, 0, 0, 0, 5, 3, 3, 7]
