@@ -531,13 +531,28 @@ def expected_world_view(data: int, views: list[tuple[int, int]]) -> dict[str, by
     return {"view_report": report, "ring0": bytes(rings[0]), "ring1": bytes(rings[1])}
 
 
-def expected_memory(variant: str | None = None, data: int = 0) -> dict[str, bytes]:
+def view_and_key_memory(variant: str | None, data: int) -> dict[str, bytes] | None:
+    """The world and key variants, or None for the others."""
     if variant in ("world", "wrong-seed"):
         return {"world": generate_world()}
     if variant in ("world-pan", "shared-edges", "wrong-delay", "no-wrap"):
         return expected_world_view(data, pan_views())
+    if variant == "key-picks":
+        # Slot n holds tool n + 1 (tool IDs start at 2).
+        return {"palette": bytes([5 + 1, 0])}
+    if variant in ("key-turns", "no-edge"):
+        # Belt (slot 2, tool 3) turned 5 times: 5 mod 4. Then the bend (slot
+        # 4, tool 5); a new tool starts at facing 0. 5 turns: 5 mod 8.
+        return {"palette": bytes([4 + 1, 0]), "turn": bytes([5 % 8]), "stage": bytes([0xFF])}
     if variant in ("world-keys", "no-clamp"):
         return expected_world_view(data, key_views())
+    return None
+
+
+def expected_memory(variant: str | None = None, data: int = 0) -> dict[str, bytes]:
+    special = view_and_key_memory(variant, data)
+    if special is not None:
+        return special
     shown = {"pointer": pointer_words(variant)}
     if variant in ("flicker-audit", "draw-shown"):
         # Every frame draws into the hidden buffer only.

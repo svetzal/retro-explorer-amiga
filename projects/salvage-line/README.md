@@ -47,8 +47,8 @@ The tutorial supplies one gatherer, six straight belts, one sorter, one
 bend and one bin for each material. Move the pointer over an icon to see
 what the part does and how many are left in stock.
 
-Click an icon in the build palette. Click its matching pad to place one
-part. The part stays selected so you can place more of the same type.
+Click an icon in the build palette, or press its number key (1 to 6).
+Click its matching pad to place one part. The part stays selected so you can place more of the same type.
 A teal outline marks the next pad. Start at the junk pile and connect
 the sorter.
 
@@ -62,7 +62,8 @@ When both tutorial bins show 3/3, click **Next Yard**. The second yard
 starts with a junk pile, fixed bins and rocks inside the build area.
 You get one gatherer, one sorter, six belts and five bends.
 
-Select a part from the palette. Click **Turn** to change its direction.
+Select a part from the palette, or press its number key (1 to 4). Click
+**Turn** or press R to change its direction.
 The preview shows the part and its ports. Click open ground to place
 the part. Bends cycle through both shapes.
 
@@ -148,6 +149,19 @@ and the plane pointers in the shown Copper list. These controls must fail:
 uv run python scripts/amiga.py check projects/salvage-line --variant world-pan
 uv run python scripts/amiga.py check projects/salvage-line --variant no-wrap
 ```
+
+The number keys and R act as a click on the palette slot or on **Turn**.
+A key acts once when it goes down, not again while it is held. These
+checks use synthetic matrices:
+
+- `key-picks`: in the tutorial, 3 and then 5 pick the tools of slots 3
+  and 5.
+- `key-turns`: in the yard, 2 picks the belt and R turns it five times.
+  6 does nothing, because the yard has four tools. 4 picks the bend and R
+  turns it five times. The last R is held for three pictures. The bend
+  must face 5.
+- `no-edge`: each poll with a key down is a press. The held R then turns
+  the bend three times. It must fail.
 
 The `world-keys` check gives the key reader synthetic matrices for 66
 pictures. It starts near the far corner of the world, holds S and D into

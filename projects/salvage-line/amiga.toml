@@ -31,6 +31,8 @@ bins = { at = "data", offset = 80, size = 2 }
 sorter_output = { at = "data", offset = 82, size = 1 }
 palette = { at = "data", offset = 83, size = 2 }
 inventory = { at = "data", offset = 85, size = 6 }
+# The facing of the yard tool: quarter turns, and a mirror for the bend.
+turn = { at = "data", offset = 93, size = 1 }
 hover = { at = "data", offset = 91, size = 1 }
 stage = { at = "data", offset = 92, size = 1 }
 # The number of buildings in the list (a word).
@@ -167,6 +169,22 @@ defines = ["WORLD_PAN", "KEY_TEST"]
 
 [variants.no-clamp]
 defines = ["WORLD_PAN", "KEY_TEST", "NO_CLAMP"]
+control = true
+
+# Number keys and R, from synthetic matrices. In the tutorial, 3 and then
+# 5 pick the tools of slots 3 and 5. Holding a key is one press.
+[variants.key-picks]
+defines = ["KEY_PRESS_TEST", "KEY_TEST", "KEY_PICKS"]
+
+# In the yard, 2 picks the belt and R turns it five times (a quarter turn
+# each, four facings). 6 does nothing: the yard has four tools. 4 picks the
+# bend, and R turns it five times through its eight facings.
+[variants.key-turns]
+defines = ["KEY_PRESS_TEST", "KEY_TEST", "KEY_TURNS"]
+
+# Each poll with a key down is a press: the held R turns the bend 3 times.
+[variants.no-edge]
+defines = ["KEY_PRESS_TEST", "KEY_TEST", "KEY_TURNS", "NO_EDGE"]
 control = true
 
 # The world view in play, behind a build switch: Next Yard opens the world.

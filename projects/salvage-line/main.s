@@ -180,6 +180,18 @@ start:
     ifd CARGO_COST
         bsr     measure_cargo
     endif
+    ifd KEY_PRESS_TEST
+    ifd KEY_TURNS
+        bsr     enter_yard          ; for the check only
+    endif
+        moveq   #KEY_PICTURES-1,d7  ; for the check only: the key script
+.keys:
+        move.w  d7,-(sp)
+        bsr     game_frame
+        bsr     show_hidden
+        move.w  (sp)+,d7
+        dbra    d7,.keys
+    endif
         movea.l shown,a0            ; for the check only: the shown
         movea.l BUF_SPRITE(a0),a0   ; pointer sprite's control words
         move.l  (a0),pointer_words
@@ -188,6 +200,9 @@ start:
         move.l  a0,CHECK+8.w
         move.l  #"CHKP",CHECK.w
     ifd TEST_LINE
+        bra.s   hold
+    endif
+    ifd KEY_PRESS_TEST
         bra.s   hold
     endif
     ifd TEST_YARD
@@ -219,9 +234,9 @@ game_frame:
         bsr     hold_state
         bsr     erase_cargo
         bsr     read_mouse
+        bsr     poll_keys
         tst.b   world_mode
         beq.s   .keys_done
-        bsr     poll_keys
         bsr     pan_view
 .keys_done:
     ifd MAIN_STEP

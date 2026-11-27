@@ -34,6 +34,14 @@ KEY_W        equ $11
 KEY_A        equ $20
 KEY_S        equ $21
 KEY_D        equ $22
+KEY_1        equ $01                    ; 1 to 6 are $01 to $06
+KEY_R        equ $13
+PRESS_KEYS   equ 7
+    ifd KEY_TURNS
+KEY_PICTURES equ 28                     ; for the check only: the script and more
+    else
+KEY_PICTURES equ 8
+    endif
 
 ; Bits of keys_held.
 HELD_UP      equ 0
@@ -70,15 +78,16 @@ init_keys:
         move.b  d0,keys_closed
         rts
 
-; Read the matrix and set keys_held. Never call this from an interrupt:
-; DoIO can wait.
+; Read the matrix and set keys_held. A key of press_keys that is down now
+; and was up at the last poll is a press: press_key acts on it. Never call
+; this from an interrupt: DoIO can wait.
 poll_keys:
-        movem.l d2/a2/a6,-(sp)
+        movem.l d2-d7/a2-a6,-(sp)
     ifd KEY_TEST
         bsr     test_matrix             ; for the check only
     else
         tst.b   keys_closed
-        bne.s   .done
+        bne     .done
         move.l  4.w,a6
         lea     key_request,a1
         move.w  #KBD_READMATRIX,IO_COMMAND(a1)
@@ -94,7 +103,7 @@ poll_keys:
         moveq   #0,d0                   ; bit of keys_held
 .held:
         move.b  (a2)+,d1
-        bsr.s   key_down
+        bsr     key_down
         beq.s   .up
         bset    d0,d2
 .up:
@@ -102,8 +111,59 @@ poll_keys:
         cmpi.w  #4,d0
         bcs.s   .held
         move.b  d2,keys_held
+        lea     press_keys,a2
+        moveq   #PRESS_KEYS-1,d7
+.press:
+        move.b  (a2)+,d1
+        lea     key_matrix,a0
+        bsr.s   key_down
+        beq.s   .next                   ; up now
+    ifnd NO_EDGE
+        lea     key_previous,a0
+        bsr.s   key_down
+        bne.s   .next                   ; down at the last poll
+    endif
+        movem.l d7/a2,-(sp)
+        bsr.s   press_key
+        movem.l (sp)+,d7/a2
+.next:
+        dbra    d7,.press
+        lea     key_matrix,a0
+        lea     key_previous,a1
+        moveq   #MATRIX-1,d0
+.copy:
+        move.b  (a0)+,(a1)+
+        dbra    d0,.copy
 .done:
-        movem.l (sp)+,d2/a2/a6
+        movem.l (sp)+,d2-d7/a2-a6
+        rts
+
+; d1 = a pressed key. 1 to 6 pick the tool in that palette slot, as a click
+; on the slot does. R turns the tool, as a click on Turn does (yard only).
+press_key:
+        tst.b   world_mode
+        bne.s   .done                   ; the world has no tools yet
+        andi.w  #$ff,d1
+        cmpi.b  #KEY_R,d1
+        beq.s   .turn
+        subq.w  #KEY_1,d1               ; palette slot
+        tst.b   yard_mode
+        beq.s   .slot
+        cmpi.w  #YARD_TOOLS,d1
+        bcc.s   .done                   ; the yard has four tools
+.slot:
+        mulu.w  #TOOL_WIDTH,d1
+        move.w  d1,d0
+        addi.w  #TOOL_X+TOOL_WIDTH/2,d0
+        move.w  #TOOL_Y+TOOL_HEIGHT/2,d1
+        bra     click_screen
+.turn:
+        tst.b   yard_mode
+        beq.s   .done
+        move.w  #TURN_X+8,d0
+        move.w  #TOOL_Y+TOOL_HEIGHT/2,d1
+        bra     click_screen
+.done:
         rts
 
 ; Z clear when key d1 is down in the matrix at a0.
@@ -131,7 +191,7 @@ test_matrix:
         move.b  (a1)+,(a2)+
         dbra    d0,.copy
         subq.w  #1,(a0)
-        bne.s   .done
+        bne     .done
         lea     2+MATRIX+1(a0),a0
         move.l  a0,key_script_at
 .done:
@@ -151,11 +211,15 @@ keyboard_name:
 ; Keys for the bits of keys_held: up, left, down, right.
 held_keys:
         dc.b    KEY_W,KEY_A,KEY_S,KEY_D
+press_keys:
+        dc.b    KEY_1,KEY_1+1,KEY_1+2,KEY_1+3,KEY_1+4,KEY_1+5,KEY_R
 keys_held:
         dc.b    0
 keys_closed:
         dc.b    0
 key_matrix:
+        ds.b    MATRIX
+key_previous:
         ds.b    MATRIX
         even
 key_port:
@@ -168,8 +232,53 @@ KEY_BYTE4_A equ 1<<(KEY_A&7)
 KEY_BYTE4_S equ 1<<(KEY_S&7)
 KEY_BYTE4_D equ 1<<(KEY_D&7)
 KEY_BYTE2_W equ 1<<(KEY_W&7)
+KEY_BYTE0_1 equ 1<<KEY_1
+KEY_BYTE0_2 equ 1<<(KEY_1+1)
+KEY_BYTE0_4 equ 1<<(KEY_1+3)
+KEY_BYTE2_R equ 1<<(KEY_R&7)
 key_script_at:
         dc.l    key_script
+    ifd KEY_PICKS
+; The tutorial: press 3, hold it for 3 pictures, release, then press 5.
+key_script:
+        dc.w    3
+        dc.b    KEY_BYTE0_1<<2,0,0,0,0,0,0,0,0,0,0,0,0,0
+        dc.w    1
+        dc.b    0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        dc.w    1
+        dc.b    KEY_BYTE0_1<<4,0,0,0,0,0,0,0,0,0,0,0,0,0
+        dc.w    0
+    endif
+    ifd KEY_TURNS
+; The yard: press 2, then R five times; press 6, which the yard does not
+; have; press 4, then R five times. The last R is held for 3 pictures.
+key_script:
+        dc.w    1
+        dc.b    KEY_BYTE0_2,0,0,0,0,0,0,0,0,0,0,0,0,0
+        rept    5
+        dc.w    1
+        dc.b    0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        dc.w    1
+        dc.b    0,0,KEY_BYTE2_R,0,0,0,0,0,0,0,0,0,0,0
+        endr
+        dc.w    1
+        dc.b    KEY_BYTE0_1<<5,0,0,0,0,0,0,0,0,0,0,0,0,0
+        dc.w    1
+        dc.b    KEY_BYTE0_4,0,0,0,0,0,0,0,0,0,0,0,0,0
+        rept    4
+        dc.w    1
+        dc.b    0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        dc.w    1
+        dc.b    0,0,KEY_BYTE2_R,0,0,0,0,0,0,0,0,0,0,0
+        endr
+        dc.w    1
+        dc.b    0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        dc.w    3                       ; held for 3 pictures: one press
+        dc.b    0,0,KEY_BYTE2_R,0,0,0,0,0,0,0,0,0,0,0
+        dc.w    0
+    endif
+    ifnd KEY_PICKS
+    ifnd KEY_TURNS
 ; From the view near the far corner: down-right into the clamp, then up
 ; and left, then left, then down, then no keys.
 key_script:
@@ -182,4 +291,6 @@ key_script:
         dc.w    10
         dc.b    0,0,0,0,KEY_BYTE4_S,0,0,0,0,0,0,0,0,0
         dc.w    0
+    endif
+    endif
     endif
