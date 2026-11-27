@@ -353,6 +353,12 @@ def encode(image: Image.Image) -> bytes:
     return np.packbits((pixels >> np.arange(4)[:, None]) & 1, axis=1).tobytes()
 
 
+def encode_screen(image: Image.Image) -> bytes:
+    """Interleave the screen: each row holds plane 0 to plane 3, 40 bytes each."""
+    pixels = np.asarray(image)
+    return np.packbits((pixels[:, None, :] >> np.arange(4)[None, :, None]) & 1, axis=2).tobytes()
+
+
 def draw_free_yard(image: Image.Image) -> None:
     for row, cells in enumerate(FREE_YARD):
         for column, kind in enumerate(cells):
@@ -376,7 +382,7 @@ def directional_tile(kind: int, facing: int) -> Image.Image:
 
 
 def pack_free_yard() -> None:
-    artwork = [encode(backdrop(free_yard=True))]
+    artwork = [encode_screen(backdrop(free_yard=True))]
     for kind in range(2, 6):
         for facing in range(8 if kind == 5 else 4):
             artwork.append(encode(directional_tile(kind, facing)))
@@ -417,22 +423,27 @@ def pack_art() -> None:
         draw_text(image, (1, 3), str(digit), 15)
         digits.append(encode(image))
     packed_tiles = [encode(tile) for tile in tiles]
-    data = pack(">16H", *PALETTE) + encode(screen) + b"".join(packed_tiles + messages + digits)
+    data = (
+        pack(">16H", *PALETTE) + encode_screen(screen) + b"".join(packed_tiles + messages + digits)
+    )
     (ART / "tutorial.bin").write_bytes(data)
 
 
 def pack_cargo() -> None:
-    sprites = []
+    """Each item: image then mask, 6 rows of planes 0-3, as (byte << 8, 0) words."""
+    items = []
     for kind in range(1, 4):
         image, draw = canvas((32, 32), 16)
         draw_item(draw, kind)
         sprite = image.crop((11, 10, 24, 21)).resize((8, 6), Image.Resampling.NEAREST)
         pixels = np.asarray(sprite)
         opaque = pixels != 16
-        for plane in range(4):
-            bits = ((pixels >> plane) & 1) & opaque
-            sprites.append(np.packbits(np.stack((opaque, bits), axis=1), axis=2).tobytes())
-    (ART / "cargo.bin").write_bytes(b"".join(sprites))
+        planes = [((pixels >> plane) & 1) & opaque for plane in range(4)]
+        for rows in (planes, [opaque] * 4):
+            for row in range(6):
+                for plane in rows:
+                    items.append(np.packbits(plane[row]).tobytes() + bytes(3))
+    (ART / "cargo.bin").write_bytes(b"".join(items))
 
 
 if __name__ == "__main__":

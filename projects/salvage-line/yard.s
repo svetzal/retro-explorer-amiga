@@ -255,14 +255,14 @@ paint_free_yard:
         bsr     free_tile_source
         move.w  d7,d0
         bsr     cell_address
-        lea     (FREE_YARD_Y-YARD_Y)*40(a1),a1
+        lea     (FREE_YARD_Y-YARD_Y)*ROW_BYTES(a1),a1
         bsr     copy_tile
         lea     yard_blocked,a0
         tst.b   (a0,d7.w)
         beq.s   .next
         move.w  d7,d0
         bsr     cell_address
-        lea     (FREE_YARD_Y-YARD_Y)*40(a1),a1
+        lea     (FREE_YARD_Y-YARD_Y)*ROW_BYTES(a1),a1
         lea     warning_colour,a0
         bsr     draw_edge
 .next:
@@ -281,21 +281,21 @@ paint_next_yard:
         cmpi.b  #GOAL,steel_total
         bne     .done
         lea     yard_buttons,a0
-        lea     planes+TOOL_Y*40+NEXT_X/8,a1
+        lea     planes+TOOL_Y*ROW_BYTES+NEXT_X/8,a1
         bra.s   copy_yard_button
 .done:
         rts
 
 paint_yard_controls:
         lea     yard_buttons+BUTTON_BYTES,a0
-        lea     planes+TOOL_Y*40+TURN_X/8,a1
+        lea     planes+TOOL_Y*ROW_BYTES+TURN_X/8,a1
         bsr.s   copy_yard_button
         lea     yard_buttons+BUTTON_BYTES*2,a0
         cmpi.b  #-1,active_tool
         bne.s   .lift
         lea     BUTTON_BYTES(a0),a0
 .lift:
-        lea     planes+TOOL_Y*40+LIFT_X/8,a1
+        lea     planes+TOOL_Y*ROW_BYTES+LIFT_X/8,a1
         bsr.s   copy_yard_button
         moveq   #0,d0
         move.b  active_tool,d0
@@ -308,7 +308,7 @@ paint_yard_controls:
         moveq   #GROUND_TILE+1,d0
 .preview:
         bsr     free_tile_source
-        lea     planes+160*40+PREVIEW_X/8,a1
+        lea     planes+160*ROW_BYTES+PREVIEW_X/8,a1
         bra     copy_tile
 
 copy_yard_button:

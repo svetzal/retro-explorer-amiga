@@ -168,8 +168,15 @@ stall.
 
 ## Drawing cost
 
-The CPU draws each item. It saves the pixels below the item, then restores
-them in the next frame. Measure the cost of this work with this command:
+The screen is an interleaved bitmap. Each row holds plane 0 to plane 3,
+40 bytes each. The blitter draws the cargo. In each frame it restores the
+background under every item, then saves the background under each new
+position and draws each item with its mask. One blit covers the four planes
+of an item. The
+[blitter objects guide](../../guidance/techniques/blitter-objects.md)
+describes the method and its sources.
+
+Measure the cost of this work with this command:
 
 ```sh
 uv run python scripts/amiga.py snapshot projects/salvage-line --variant cargo-cost
@@ -180,12 +187,11 @@ and one redraw of every item against the raster beam, with the display on.
 The first word of `cargo_cost.bin` is the number of raster lines. The
 second word is the number of items.
 
-Measured in Amiberry on 2026-11-26: 11 items used 197 lines, about 18
-lines for each item. That is most of one frame. A line full of queues can
-hold many more items, so the drawing can take longer than one frame. The
-line then runs slower than 12 steps each second. The number of lines in
-one NTSC frame is not sourced in this project yet, so the exact limit is
-an open question.
+Measured in Amiberry on 2026-11-26: 11 items used 74 lines, about 7 lines
+for each item. The CPU method used 197 lines for the same 11 items. The
+measured NTSC frame has 263 lines, so about 35 items fit in one frame with
+no other work. The CPU part that finds each item's position is now most of
+the cost.
 
 ## Display sources
 

@@ -23,7 +23,11 @@ SPRCTL_STRIDE equ 8
 COLOR00  equ $180
 STEP_FRAMES equ 5
 PLANES   equ 4
-PLANE_BYTES equ 8000
+PLANE_BYTES equ 8000            ; size of one plane's data
+; The screen is an interleaved bitmap: row r holds plane 0 to plane 3, 40
+; bytes each. One blit can then cover all four planes of an item.
+ROW_BYTES equ PLANES*40
+SCREEN_PLANE equ 40
 
 Forbid   equ -132
 CHECK    equ $100
@@ -33,6 +37,8 @@ start:
         move.l  4.w,a6
         jsr     Forbid(a6)
         lea     CUSTOM,a5
+        bsr     wait_blit           ; HRM node0124: test BBUSY before the first blit
+        move.w  #$8240,DMACON(a5)   ; set master and blitter DMA for the first draw
         bsr     init_tutorial
     ifd TEST_LINE
         bsr     test_line
@@ -58,7 +64,7 @@ start:
         move.w  d1,(a2)+
         move.w  d0,(a2)+
         addq.w  #2,d1
-        lea     PLANE_BYTES(a1),a1
+        lea     SCREEN_PLANE(a1),a1
         dbra    d2,.plane
 
         lea     palette,a1
@@ -71,6 +77,7 @@ start:
         addq.w  #2,d1
         dbra    d2,.colour
 
+        bsr     wait_blit           ; no blit may run when DMA stops
         move.w  #$07ff,DMACON(a5)   ; clear the old DMA channel enables
         ; DMA off can leave an armed sprite repeating one row.
         ; Hardware Reference Manual ch. 4 (Displaying a Sprite), app. A/B.
@@ -84,9 +91,9 @@ start:
         lea     copper,a0
         move.l  a0,COP1LC(a5)
     ifnd PLANES_OFF
-        move.w  #$8380,DMACON(a5)   ; set master, bitplane and Copper DMA
+        move.w  #$83c0,DMACON(a5)   ; set master, bitplane, Copper and blitter DMA
     else
-        move.w  #$8280,DMACON(a5)   ; failure control: Copper runs without bitplanes
+        move.w  #$82c0,DMACON(a5)   ; failure control: Copper runs without bitplanes
     endif
         move.w  d0,COPJMP1(a5)
 
@@ -156,7 +163,7 @@ copper:
         dc.w    DIWSTRT,$2c81,DIWSTOP,$f4c1
         dc.w    DDFSTRT,$0038,DDFSTOP,$00d0
         dc.w    BPLCON0,$4200,BPLCON1,0,BPLCON2,0
-        dc.w    BPL1MOD,0,BPL2MOD,0
+        dc.w    BPL1MOD,ROW_BYTES-40,BPL2MOD,ROW_BYTES-40
 copper_ptrs:
         dcb.w   PLANES*4,0
 copper_colours:
@@ -187,8 +194,6 @@ yard_buttons:
         incbin "art/yard.bin",PLANES*PLANE_BYTES+YARD_TILE_COUNT*TILE_BYTES,4*BUTTON_BYTES
 yard_layout:
         incbin "art/yard.bin",PLANES*PLANE_BYTES+YARD_TILE_COUNT*TILE_BYTES+4*BUTTON_BYTES,YARD_CELLS
-cargo_art:
-        incbin "art/cargo.bin"
         section yard_blanks,BSS
 blank_message:
         ds.b    MESSAGE_BYTES

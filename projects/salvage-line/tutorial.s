@@ -235,10 +235,10 @@ paint_status:
         mulu.w  #MESSAGE_BYTES,d6
         lea     messages,a0
         adda.l  d6,a0
-        lea     planes+141*40+4,a1
+        lea     planes+141*ROW_BYTES+4,a1
         tst.b   yard_mode
         beq.s   .copy_message
-        lea     planes+184*40+4,a1
+        lea     planes+184*ROW_BYTES+4,a1
         tst.w   d6
         bne.s   .copy_message
         lea     blank_message,a0
@@ -251,20 +251,20 @@ paint_status:
         beq.s   .goals
         lea     inventory-2,a0
         move.b  (a0,d0.w),d0
-        lea     planes+142*40+34,a1
+        lea     planes+142*ROW_BYTES+34,a1
         tst.b   yard_mode
         beq.s   .stock_digit
-        lea     planes+185*40+34,a1
+        lea     planes+185*ROW_BYTES+34,a1
 .stock_digit:
         bsr     draw_digit
 .goals:
         moveq   #0,d0
         move.b  plastic_total,d0
-        lea     planes+21*40+10,a1
+        lea     planes+21*ROW_BYTES+10,a1
         bsr     draw_digit
         moveq   #0,d0
         move.b  steel_total,d0
-        lea     planes+21*40+34,a1
+        lea     planes+21*ROW_BYTES+34,a1
         bsr     draw_digit
         tst.b   yard_mode
         bne     paint_yard_controls
@@ -276,9 +276,9 @@ cell_address:
         andi.w  #7,d1
         mulu.w  #TILE_SIZE/8,d1
         lsr.w   #3,d0
-        mulu.w  #TILE_SIZE*40,d0
+        mulu.w  #TILE_SIZE*ROW_BYTES,d0
         add.w   d1,d0
-        lea     planes+YARD_Y*40+YARD_X/8,a1
+        lea     planes+YARD_Y*ROW_BYTES+YARD_X/8,a1
         adda.w  d0,a1
         rts
 
@@ -292,9 +292,9 @@ copy_tile:
         move.b  (a0)+,(a2)
         move.b  (a0)+,1(a2)
         move.b  (a0)+,2(a2)
-        lea     40(a2),a2
+        lea     ROW_BYTES(a2),a2
         dbra    d3,.row
-        lea     PLANE_BYTES(a1),a1
+        lea     SCREEN_PLANE(a1),a1
         dbra    d4,.plane
         rts
 
@@ -305,16 +305,16 @@ draw_edge:
         move.b  d0,(a1)
         move.b  d0,1(a1)
         move.b  d0,2(a1)
-        move.b  d0,(TILE_SIZE-1)*40(a1)
-        move.b  d0,(TILE_SIZE-1)*40+1(a1)
-        move.b  d0,(TILE_SIZE-1)*40+2(a1)
-        lea     PLANE_BYTES(a1),a1
+        move.b  d0,(TILE_SIZE-1)*ROW_BYTES(a1)
+        move.b  d0,(TILE_SIZE-1)*ROW_BYTES+1(a1)
+        move.b  d0,(TILE_SIZE-1)*ROW_BYTES+2(a1)
+        lea     SCREEN_PLANE(a1),a1
         dbra    d1,.plane
         rts
 
 ; Mark the selected icon.
 paint_palette:
-        lea     planes+TOOL_Y*40+TOOL_X/8,a4
+        lea     planes+TOOL_Y*ROW_BYTES+TOOL_X/8,a4
         moveq   #2,d7
 .tool:
         tst.b   yard_mode
@@ -335,10 +335,10 @@ paint_palette:
         move.l  a2,a3
 .byte:
         move.b  d0,(a3)
-        move.b  d0,(TOOL_HEIGHT-1)*40(a3)
+        move.b  d0,(TOOL_HEIGHT-1)*ROW_BYTES(a3)
         addq.l  #1,a3
         dbra    d2,.byte
-        lea     PLANE_BYTES(a2),a2
+        lea     SCREEN_PLANE(a2),a2
         dbra    d1,.plane
         lea     TOOL_WIDTH/8(a4),a4
         addq.w  #1,d7
@@ -356,7 +356,7 @@ draw_pointer:
         lsr.w   #3,d0
         move.w  mouse_y,d2
         subq.w  #2,d2
-        mulu.w  #40,d2
+        mulu.w  #ROW_BYTES,d2
         add.w   d0,d2
         lea     planes,a1
         adda.w  d2,a1
@@ -374,9 +374,9 @@ draw_pointer:
 .first_byte:
         lsr.w   #8,d2
         eor.b   d2,(a2)
-        lea     40(a2),a2
+        lea     ROW_BYTES(a2),a2
         dbra    d3,.row
-        lea     PLANE_BYTES(a1),a1
+        lea     SCREEN_PLANE(a1),a1
         dbra    d4,.plane
         rts
 
@@ -390,9 +390,9 @@ draw_digit:
         move.l  a1,a2
 .row:
         move.b  (a0)+,(a2)
-        lea     40(a2),a2
+        lea     ROW_BYTES(a2),a2
         dbra    d1,.row
-        lea     PLANE_BYTES(a1),a1
+        lea     SCREEN_PLANE(a1),a1
         dbra    d0,.plane
         rts
 
@@ -411,9 +411,9 @@ copy_block:
         move.l  (a0)+,(a2)+
         dbra    d2,.word
         move.l  d5,a2
-        lea     40(a2),a2
+        lea     ROW_BYTES(a2),a2
         dbra    d3,.row
-        lea     PLANE_BYTES(a1),a1
+        lea     SCREEN_PLANE(a1),a1
         dbra    d4,.plane
         rts
 
