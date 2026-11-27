@@ -5,17 +5,20 @@
 ; The HUD is screen rows 144-199 (view.s). The palette of six tools is on
 ; the tool row (TOOL_Y), as in the tutorial. Right of it, the preview shows
 ; the selected tool and its facing: a click on it, or R, turns the tool.
-; Turn and Lift are buttons below the preview. Above the palette are the
+; Turn and Lift are buttons right of the preview. Above the palette are the
 ; resources available: the plastic and the steel that the bins received.
+; Right of them are the parts that the workshops made (workshop.s).
 
-WORLD_PREVIEW_X equ 176
+WORLD_PREVIEW_X equ 192
 WORLD_PREVIEW_Y equ 157
-WORLD_TURN_X    equ 208
+WORLD_TURN_X    equ 224
 WORLD_TURN_Y    equ 161
-WORLD_LIFT_X    equ 208
+WORLD_LIFT_X    equ 224
 WORLD_LIFT_Y    equ 180
 PLASTIC_DIGITS_X equ 64                 ; after the PLASTIC label of the HUD art
 STEEL_DIGITS_X  equ 152                 ; after the STEEL label
+PARTS_DIGITS_X  equ 200                 ; after the F label; C and M follow
+PARTS_SPACING   equ 32
 
         section code,CODE
 
@@ -58,6 +61,11 @@ click_world:
         moveq   #7,d0                   ; a bend has four mirrored facings too
 .limit:
         and.b   d0,yard_turn
+        cmpi.b  #WORKSHOP,active_tool
+        bne     .refresh
+        cmpi.b  #3,yard_turn
+        bcs     .refresh
+        clr.b   yard_turn               ; a workshop has three parts
         bra     .refresh
 .view:
         add.w   view_x,d0
@@ -167,9 +175,12 @@ tool_cost:
 ; d0 = an amount, a1 = the screen byte of its first digit. Draw four
 ; digits, the last digit first.
 draw_resource:
+        moveq   #4,d2
+; d2 = the number of digits.
+draw_number:
         andi.l  #$ffff,d0
-        lea     4(a1),a1
-        moveq   #3,d2
+        adda.w  d2,a1
+        subq.w  #1,d2
 .digit:
         divu.w  #10,d0
         swap    d0                      ; the remainder: this digit
@@ -209,6 +220,20 @@ paint_world_hud:
         move.w  resources+2,d0
         screen  HUD_FIRST*ROW_BYTES+STEEL_DIGITS_X/8,a1
         bsr     draw_resource
+        moveq   #0,d5
+.part:
+        lea     parts,a0
+        moveq   #0,d0
+        move.b  (a0,d5.w),d0
+        move.w  d5,d1
+        mulu.w  #PARTS_SPACING/8,d1
+        screen  HUD_FIRST*ROW_BYTES+PARTS_DIGITS_X/8,a1
+        adda.w  d1,a1
+        moveq   #2,d2
+        bsr     draw_number
+        addq.w  #1,d5
+        cmpi.w  #3,d5
+        bcs.s   .part
         bsr     paint_palette
         lea     yard_buttons+BUTTON_BYTES,a0
         screen  WORLD_TURN_Y*ROW_BYTES+WORLD_TURN_X/8,a1
@@ -223,12 +248,21 @@ paint_world_hud:
         moveq   #0,d0
         move.b  active_tool,d0
         ble.s   .blank
+        cmpi.b  #WORKSHOP,d0
+        beq.s   .workshop
         cmpi.b  #6,d0
         bcc.s   .bin
         moveq   #0,d1
         move.b  yard_turn,d1
         bsr     free_tile_index
         bsr     free_tile_source
+        bra.s   .preview
+.workshop:
+        moveq   #0,d0
+        move.b  yard_turn,d0
+        mulu.w  #TILE_BYTES,d0
+        lea     workshop_previews,a0
+        adda.l  d0,a0
         bra.s   .preview
 .bin:
         subq.w  #2,d0                   ; the tutorial tiles: tool 2 is first
@@ -322,6 +356,10 @@ build_script:
         dc.b    7,1,6,0                 ; steel bin
         dc.b    2,1,2,2                 ; a spare belt, turned twice
         dc.b    2,1,0,0                 ; Lift, then the spare belt
+    ifd WORLD_WORKSHOPS
+        dc.b    1,1,7,0                 ; a workshop for frames
+        dc.b    3,1,7,2                 ; a workshop for motors: two turns
+    endif
         dc.b    -1
         even
     endif

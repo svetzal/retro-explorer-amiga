@@ -34,9 +34,9 @@ KEY_W        equ $11
 KEY_A        equ $20
 KEY_S        equ $21
 KEY_D        equ $22
-KEY_1        equ $01                    ; 1 to 6 are $01 to $06
+KEY_1        equ $01                    ; 1 to 7 are $01 to $07
 KEY_R        equ $13
-PRESS_KEYS   equ 7
+PRESS_KEYS   equ 8
     ifd KEY_TURNS
 KEY_PICTURES equ 28                     ; for the check only: the script and more
     else
@@ -138,14 +138,18 @@ poll_keys:
         movem.l (sp)+,d2-d7/a2-a6
         rts
 
-; d1 = a pressed key. 1 to 6 pick the tool in that palette slot, as a click
-; on the slot does. R turns the tool, as a click on Turn does (the yard and
+; d1 = a pressed key. 1 to 7 pick the tool in that palette slot, as a click
+; on the slot does. Only the world has slot 7. R turns the tool, as a click on Turn does (the yard and
 ; the world).
 press_key:
         andi.w  #$ff,d1
         cmpi.b  #KEY_R,d1
         beq.s   .turn
         subq.w  #KEY_1,d1               ; palette slot
+        tst.b   world_mode
+        bne.s   .slot
+        cmpi.w  #TOOL_COUNT,d1
+        bcc.s   .done                   ; the tutorial has six tools
         tst.b   yard_mode
         beq.s   .slot
         cmpi.w  #YARD_TOOLS,d1
@@ -213,7 +217,7 @@ keyboard_name:
 held_keys:
         dc.b    KEY_W,KEY_A,KEY_S,KEY_D
 press_keys:
-        dc.b    KEY_1,KEY_1+1,KEY_1+2,KEY_1+3,KEY_1+4,KEY_1+5,KEY_R
+        dc.b    KEY_1,KEY_1+1,KEY_1+2,KEY_1+3,KEY_1+4,KEY_1+5,KEY_1+6,KEY_R
 keys_held:
         dc.b    0
 keys_closed:

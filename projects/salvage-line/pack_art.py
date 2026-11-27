@@ -164,6 +164,21 @@ PALETTE_ICONS = (
         "............",
     ),
 )
+# The world adds a seventh tool, the workshop.
+WORKSHOP_ICON = (
+    "............",
+    "..44444444..",
+    ".4555555554.",
+    ".4511111154.",
+    ".451eeee154.",
+    ".451e11e154.",
+    ".451eeee154.",
+    ".4511111154.",
+    ".4555555554.",
+    ".4444444444.",
+    "..6......6..",
+    "............",
+)
 MESSAGES = (
     "THIS PAD NEEDS A GATHERER",
     "THIS PAD NEEDS A BELT",
@@ -251,6 +266,28 @@ def draw_building(d: ImageDraw.ImageDraw, kind: int) -> None:
         rect((4, 7, 28, 26), fill=4, outline=0)
         rect((6, 8, 26, 20), fill=colour)
         rect((8, 10, 24, 18), fill=11 if kind == 6 else 3)
+
+
+def workshop_tile(part: int) -> Image.Image:
+    """A workshop on ground, with its part in the hatch: frame, casing or motor."""
+    image = ground_tile(42)
+    d = ImageDraw.Draw(image)
+    d.rectangle((22, 2, 25, 8), fill=4, outline=0)
+    d.rectangle((3, 8, 28, 27), fill=5, outline=0)
+    d.rectangle((2, 5, 29, 9), fill=4, outline=0)
+    d.rectangle((7, 12, 24, 24), fill=1)
+    if part == 0:
+        d.rectangle((10, 14, 21, 22), outline=14, width=2)
+        d.line((11, 21, 20, 15), fill=14, width=2)
+    elif part == 1:
+        d.rectangle((10, 14, 21, 22), fill=12, outline=13)
+        d.rectangle((13, 16, 18, 20), fill=11)
+    else:
+        d.ellipse((9, 13, 20, 23), fill=8, outline=9)
+        for x in (12, 15, 18):
+            d.line((x, 15, x, 21), fill=3)
+        d.line((20, 18, 25, 18), fill=14, width=2)
+    return finish_tile(image, 0)
 
 
 def ground_tile(seed: int, feature: str = "") -> Image.Image:
@@ -453,7 +490,8 @@ def world_tiles() -> list[Image.Image]:
     """The world tiles: four ground variants, a trash pile and a rock (0-5).
 
     Then the buildings: kinds 2-5 in each facing, in the order of the yard
-    tiles (6-25), then the plastic and steel bins (26, 27).
+    tiles (6-25), the plastic and steel bins (26, 27), then the workshop
+    for each part (28-30).
     """
     grounds = [finish_tile(ground_tile(seed), 0) for seed in (42, 7, 19)]
     grounds.append(finish_tile(ground_tile(3, "scrub"), 0))
@@ -461,12 +499,13 @@ def world_tiles() -> list[Image.Image]:
     for kind in range(2, 6):
         tiles.extend(directional_tile(kind, facing) for facing in range(8 if kind == 5 else 4))
     tiles.extend(finish_tile(yard_tile(kind), kind) for kind in (6, 7))
+    tiles.extend(workshop_tile(part) for part in range(3))
     return tiles
 
 
 # The cost of each world tool: plastic, then steel. view.s (world_costs)
 # and expected.py (COSTS) hold the same values.
-WORLD_COSTS = ((2, 4), (0, 1), (2, 3), (0, 1), (1, 2), (1, 2))
+WORLD_COSTS = ((2, 4), (0, 1), (2, 3), (0, 1), (1, 2), (1, 2), (4, 6))
 
 
 def world_hud() -> bytes:
@@ -474,7 +513,11 @@ def world_hud() -> bytes:
     image, draw = canvas((320, 200))
     draw_text(image, (16, 147), "PLASTIC", 13)
     draw_text(image, (112, 147), "STEEL", 14)
-    draw_palette(draw, PALETTE_ICONS)
+    # The parts: frames, casings and motors. worldplay.s draws the digits
+    # at x = 200, 232 and 264.
+    for x, label in ((194, "F"), (226, "C"), (258, "M")):
+        draw_text(image, (x, 147), label, 10)
+    draw_palette(draw, (*PALETTE_ICONS, WORKSHOP_ICON))
     # Two rows of costs below the palette: plastic, then steel.
     plastic_y, steel_y = TOOL_Y + TOOL_HEIGHT + 3, TOOL_Y + TOOL_HEIGHT + 12
     draw_text(image, (TOOL_X - 9, plastic_y), "P", 13)
@@ -501,7 +544,7 @@ def pack_world() -> None:
 
     The first copy starts at bit 15 of the first word (an even tile column).
     The second starts 8 pixels later (an odd tile column). Two masks follow,
-    then the world HUD and the digits 0-9.
+    then the world HUD, the digits 0-9 and the workshop previews.
     """
     data = []
     for tile in world_tiles():
@@ -513,6 +556,7 @@ def pack_world() -> None:
         data.append(mask * (24 * 4))
     data.append(world_hud())
     data.append(world_digits())
+    data.extend(encode(workshop_tile(part)) for part in range(3))
     (ART / "world.bin").write_bytes(b"".join(data))
 
 

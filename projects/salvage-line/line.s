@@ -88,6 +88,8 @@ advance_line:
         bra.s   .pass
 .done:
         movem.l (sp)+,a3/a5
+        tst.b   world_mode
+        bne     run_workshops
 .empty:
         rts
 

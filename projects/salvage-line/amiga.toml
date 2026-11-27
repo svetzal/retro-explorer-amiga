@@ -48,6 +48,8 @@ building_column = { at = "data", offset = 786, size = 64 }
 building_row = { at = "data", offset = 850, size = 64 }
 # The resources available in the world: plastic, then steel (two words).
 resources = { at = "data", offset = 1042, size = 4 }
+# The parts that the workshops made: frames, casings and motors.
+parts = { at = "data", offset = 1046, size = 3 }
 # In the second yard, buildings 0 and 1 are the fixed bins and building 2
 # is the gatherer. On the north route, buildings 4 and 5 (cells 10 and 11)
 # feed the sorter, and building 3 (cell 18) follows the gatherer.
@@ -224,6 +226,17 @@ defines = ["WORLD_BUILD", "WORLD_BROKE"]
 # With no resources, the build does not test the cost.
 [variants.no-afford]
 defines = ["WORLD_BUILD", "WORLD_BROKE", "NO_AFFORD"]
+control = true
+
+# The same build with more resources, then a frame workshop and a motor
+# workshop, then 300 steps. The parts and the resources must agree with
+# the line model.
+[variants.workshops]
+defines = ["WORLD_BUILD", "WORLD_WORKSHOPS"]
+
+# The workshops do not take the cost of a part.
+[variants.free-parts]
+defines = ["WORLD_BUILD", "WORLD_WORKSHOPS", "FREE_PARTS"]
 control = true
 
 # The same build, then two pictures: both rings must show the buildings.

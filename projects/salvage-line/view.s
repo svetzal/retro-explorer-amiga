@@ -30,8 +30,13 @@ HUD_FIRST   equ VIEW_HEIGHT             ; first screen row of the HUD
 START_PLASTIC equ 0                     ; for the check only: nothing to spend
 START_STEEL equ 0
     else
+    ifd WORLD_WORKSHOPS
+START_PLASTIC equ 20                    ; for the check only: the line and two
+START_STEEL equ 40                      ; workshops
+    else
 START_PLASTIC equ 10                    ; the resources when the world opens
 START_STEEL equ 24
+    endif
     endif
 WORLD_TILE  equ 2*PLANES*TILE_SIZE*4    ; two copies of 24 rows x 4 planes x 2 words
 WORLD_PIXELS equ WORLD_SIZE*TILE_SIZE
@@ -50,7 +55,7 @@ BUF_VALID   equ 44                      ; byte: the range is set
 BUF_PENDING equ 46                      ; changed cells to draw again (word)
 BUF_CELLS   equ 48                      ; PENDING_CELLS words
 PENDING_CELLS equ 16
-WORLD_TILES equ 28                      ; terrain 0-5, buildings 6-27
+WORLD_TILES equ 31                      ; terrain 0-5, buildings 6-30
 BUILDING_TILE equ 6
 BIN_TILE    equ BUILDING_TILE+20
 
@@ -93,6 +98,9 @@ enter_world:
         clr.b   steel_total
         move.w  #START_PLASTIC,resources
         move.w  #START_STEEL,resources+2
+        clr.b   parts                   ; bytes: parts+1 is an odd address
+        clr.b   parts+1
+        clr.b   parts+2
         move.w  #VIEW_START_X,view_x
         move.w  #VIEW_START_Y,view_y
     ifd KEY_TEST
@@ -382,6 +390,10 @@ world_tile_at:
         addi.w  #BUILDING_TILE,d0
         rts
 .bin:
+        cmpi.b  #WORKSHOP,d0
+        bne.s   .fixed
+        add.b   b_facing-b_type(a0,d1.w),d0 ; its part: the tiles after the bins
+.fixed:
         addi.w  #BIN_TILE-6,d0
         rts
 .terrain:
@@ -666,7 +678,10 @@ world_hud_art:
         incbin  "art/world.bin",(WORLD_TILES+1)*WORLD_TILE,(200-HUD_FIRST)*ROW_BYTES
 world_digits:
         incbin  "art/world.bin",(WORLD_TILES+1)*WORLD_TILE+(200-HUD_FIRST)*ROW_BYTES,10*PLANES*12
-; The cost of each tool in the world, for slots 1 to 6: plastic, then
+; The workshop for each part, in the format of copy_tile, for the preview.
+workshop_previews:
+        incbin  "art/world.bin",(WORLD_TILES+1)*WORLD_TILE+(200-HUD_FIRST)*ROW_BYTES+10*PLANES*12,3*TILE_BYTES
+; The cost of each tool in the world, for slots 1 to 7: plastic, then
 ; steel. pack_art.py draws the same costs below the palette, and
 ; expected.py has them in COSTS.
 world_costs:
@@ -676,6 +691,7 @@ world_costs:
         dc.b    0,1                     ; bend
         dc.b    1,2                     ; plastic bin
         dc.b    1,2                     ; steel bin
+        dc.b    4,6                     ; workshop (workshop.s)
         even
 
         section world_cells,BSS

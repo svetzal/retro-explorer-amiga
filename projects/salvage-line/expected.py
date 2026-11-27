@@ -47,13 +47,32 @@ ENTRY = {BELT: 1, SORTER: 10, BEND: 1, PLASTIC_BIN: 1, STEEL_BIN: 1}
 EXIT = {GATHERER: 6, BELT: 1, SORTER: 1, BEND: 1}
 BIN_MATERIAL = {PLASTIC_BIN: PLASTIC, STEEL_BIN: STEEL}
 MACHINES = (BELT, SORTER, BEND)
+# The world's workshop (workshop.s) has the number of the yards' rock: no
+# yard has a workshop, and the line treats both as cells with no capacity.
+# Its facing is its part. A part costs plastic and steel when it starts and
+# is done WORK_STEPS steps later.
+WORKSHOP = ROCK
+FRAME, CASING, MOTOR = range(3)
+PART_COSTS = {FRAME: (0, 3), CASING: (3, 0), MOTOR: (1, 2)}
+WORK_STEPS = 60
+MAX_PARTS = 99
+MAX_RESOURCE = 9999
 
 
 class Line:
-    def __init__(self, buildings: bytes, facing: bytes, world: bool = False) -> None:
+    def __init__(
+        self,
+        buildings: bytes,
+        facing: bytes,
+        world: bool = False,
+        resources: tuple[int, int] = (0, 0),
+    ) -> None:
         # The world has no goal: the line never stops. Its bins add to the
-        # resources, up to 9999 of each.
+        # resources, up to 9999 of each, and its workshops spend them.
         self.world = world
+        self.resources = list(resources)
+        self.parts = [0, 0, 0]
+        self.work = [0] * len(buildings)  # the part in work plus one, or 0
         self.kind = list(buildings)
         self.facing = list(facing)
         self.cells = len(buildings)
@@ -103,6 +122,30 @@ class Line:
         self.done = [k not in CAPACITY for k in self.kind]
         for cell in reversed(range(self.cells)):
             self.resolve(cell, set())
+        if self.world:
+            self.run_workshops()
+
+    def run_workshops(self) -> None:
+        # The game runs the workshops from the last building of its list to
+        # the first. The checks add workshops in cell order, so the cells go
+        # from last to first.
+        for cell in reversed(range(self.cells)):
+            if self.kind[cell] != WORKSHOP:
+                continue
+            if self.work[cell]:
+                part = self.work[cell] - 1
+                if self.exit_wait[cell] or self.parts[part] >= MAX_PARTS:
+                    continue
+                self.parts[part] += 1
+                self.work[cell] = 0
+            part = self.facing[cell]
+            plastic, steel = PART_COSTS[part]
+            if plastic > self.resources[0] or steel > self.resources[1]:
+                continue  # wait for the resources
+            self.resources[0] -= plastic
+            self.resources[1] -= steel
+            self.work[cell] = part + 1
+            self.exit_wait[cell] = WORK_STEPS
 
     def resolve(self, cell: int, waiting: set[int]) -> None:
         if self.done[cell]:
@@ -112,8 +155,11 @@ class Line:
             if self.middle[cell]:
                 # A bin counts the item at its centre.
                 self.middle[cell] = 0
-                limit = 9999 if self.world else GOAL
+                limit = MAX_RESOURCE if self.world else GOAL
                 self.totals[kind] = min(limit, self.totals[kind] + 1)
+                if self.world:
+                    pool = 0 if kind == PLASTIC_BIN else 1
+                    self.resources[pool] = min(MAX_RESOURCE, self.resources[pool] + 1)
             self.close_up(cell)
             self.done[cell] = True
             return
@@ -178,9 +224,14 @@ class Line:
 
 
 def run_line(
-    buildings: bytes, facing: bytes, steps: int, past_goal: bool = False, world: bool = False
+    buildings: bytes,
+    facing: bytes,
+    steps: int,
+    past_goal: bool = False,
+    world: bool = False,
+    resources: tuple[int, int] = (0, 0),
 ) -> Line:
-    line = Line(buildings, facing, world)
+    line = Line(buildings, facing, world, resources)
     for _ in range(steps):
         line.step(past_goal)
     return line
@@ -422,7 +473,7 @@ VIEW_START = (64 * TILE - VIEW[0] // 2, 64 * TILE - VIEW[1] // 2)
 PAN_PATH = [(40, 3, 0), (60, 0, 2), (30, -2, -3), (6, 5, 4), (25, -1, 1)]
 WORLD_ART = Path(__file__).parent / "art" / "world.bin"
 TILE_COPY = 24 * 4 * 4  # 24 rows, 4 planes, 2 words
-WORLD_TILES = 28  # terrain 0-5, buildings 6-27; the masks follow
+WORLD_TILES = 31  # terrain 0-5, buildings 6-30; the masks follow
 GROUND_TILES = (0, 1, 2, 0, 1, 2, 0, 3)  # scrub (3) in one cell of eight
 
 
@@ -575,8 +626,12 @@ BUILD_SPARE = 10
 # The cost of each tool in the world (view.s world_costs), plastic and
 # steel, and the resources when the world opens.
 COSTS = {GATHERER: (2, 4), BELT: (0, 1), SORTER: (2, 3), BEND: (0, 1)}
-COSTS |= {PLASTIC_BIN: (1, 2), STEEL_BIN: (1, 2)}
+COSTS |= {PLASTIC_BIN: (1, 2), STEEL_BIN: (1, 2), WORKSHOP: (4, 6)}
 START_RESOURCES = (10, 24)
+# The workshops check (worldplay.s, WORLD_WORKSHOPS) starts with more, then
+# adds a frame workshop on window cell 9 and a motor workshop on cell 11.
+WORKSHOP_START = (20, 40)
+WORKSHOP_CELLS = {9: FRAME, 11: MOTOR}
 BUILDING_TILES = {GATHERER: 6, BELT: 10, SORTER: 14, BEND: 18, PLASTIC_BIN: 26, STEEL_BIN: 27}
 
 
@@ -586,28 +641,33 @@ def world_cell(window_cell: int) -> int:
     return row * WORLD_SIZE + column
 
 
-def expected_world_build() -> dict[str, bytes]:
+def expected_world_build(workshops: bool = False) -> dict[str, bytes]:
     world = generate_world()
     for window_cell, kind in enumerate(BUILD_KINDS + [EMPTY]):
         expected = 1 if kind == JUNK else 0
         if window_cell < len(BUILD_KINDS) and world[world_cell(window_cell)] != expected:
             raise AssertionError(f"window cell {window_cell} is not free ground")
-    line = run_line(bytes(BUILD_KINDS), bytes(len(BUILD_KINDS)), 300, world=True)
-
-    def field(values: list[int]) -> bytes:
-        return bytes([values[cell] for cell in BUILD_ORDER] + [0] * (LIST_SIZE - len(BUILD_ORDER)))
-
+    kinds, facing, order = list(BUILD_KINDS), [0] * len(BUILD_KINDS), list(BUILD_ORDER)
+    plastic, steel = WORKSHOP_START if workshops else START_RESOURCES
+    if workshops:
+        for cell, part in WORKSHOP_CELLS.items():
+            kinds[cell], facing[cell] = WORKSHOP, part
+            order.append(cell)
     # The spare belt is paid for, then returned in full when it is lifted.
-    plastic, steel = START_RESOURCES
-    for cell in BUILD_ORDER:
-        plastic -= COSTS[BUILD_KINDS[cell]][0]
-        steel -= COSTS[BUILD_KINDS[cell]][1]
+    # Every click comes before the first step.
+    for cell in order:
+        plastic -= COSTS[kinds[cell]][0]
+        steel -= COSTS[kinds[cell]][1]
         if plastic < 0 or steel < 0:
             raise AssertionError("the starting resources do not pay for the build")
-    plastic += line.totals[PLASTIC_BIN]
-    steel += line.totals[STEEL_BIN]
+    line = run_line(bytes(kinds), bytes(facing), 300, world=True, resources=(plastic, steel))
+
+    def field(values: list[int]) -> bytes:
+        return bytes([values[cell] for cell in order] + [0] * (LIST_SIZE - len(order)))
+
+    plastic, steel = line.resources
     return {
-        "buildings": len(BUILD_ORDER).to_bytes(2, "big"),
+        "buildings": len(order).to_bytes(2, "big"),
         "building_type": field(line.kind),
         "building_facing": field(line.facing),
         "building_column": field([world_cell(c) % WORLD_SIZE for c in range(16)]),
@@ -619,10 +679,11 @@ def expected_world_build() -> dict[str, bytes]:
         "bins": bytes(2),
         "resources": plastic.to_bytes(2, "big") + steel.to_bytes(2, "big"),
         "sorter_output": bytes([line.sorter_output]),
+        "parts": bytes(line.parts),
         "inventory": bytes(6),
-        # The last click was Lift: lift mode stays on. The spare belt's two
-        # turns stay in the turn.
-        "palette": bytes([0xFF, 0]),
+        # The last click was Lift (lift mode stays on), or the motor
+        # workshop. The spare belt and the motor workshop both have two turns.
+        "palette": bytes([WORKSHOP if workshops else 0xFF, 0]),
         "turn": bytes([2]),
     }
 
@@ -706,6 +767,7 @@ KEY_TURNS = {"palette": bytes([4 + 1, 0]), "turn": bytes([5 % 8]), "stage": byte
 WORLD_START = {
     "inventory": bytes(6),
     "resources": START_RESOURCES[0].to_bytes(2, "big") + START_RESOURCES[1].to_bytes(2, "big"),
+    "parts": bytes(3),
 }
 NEXT_WORLD = WORLD_START | {"buildings": bytes(2), "stage": bytes([0])}
 # With no resources, the world build places nothing.
@@ -723,6 +785,7 @@ WORLD_AND_KEY_VARIANTS = {
     ("world-start",): lambda data: WORLD_START,
     ("world-build", "bin-totals", "free-build"): lambda data: expected_world_build(),
     ("world-broke", "no-afford"): lambda data: WORLD_BROKE,
+    ("workshops", "free-parts"): lambda data: expected_world_build(workshops=True),
     ("world-build-view", "no-pending"): expected_world_build_view,
     ("world-cargo", "cargo-low"): lambda data: expected_world_build_view(data, cargo=True),
 }

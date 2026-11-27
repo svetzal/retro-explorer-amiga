@@ -17,6 +17,7 @@ TOOL_Y      equ 161
 TOOL_HEIGHT equ 16
 TOOL_WIDTH  equ 24
 TOOL_COUNT  equ 6
+WORLD_TOOLS equ 7                       ; the world adds the workshop
 YARD_TOOLS  equ 4
 YARD_CELLS  equ 40
 MESSAGE_BYTES equ PLANES*14*32
@@ -59,7 +60,7 @@ read_mouse:
         move.w  d2,mouse_y_half
         lsr.w   #1,d2
         move.w  d2,mouse_y
-        bsr.s   update_hover
+        bsr     update_hover
         btst    #6,CIAAPRA
         beq.s   .pressed
         clr.b   button_down
@@ -94,9 +95,13 @@ tool_at:
         bcc.s   .done
         move.w  d0,d2
         subi.w  #TOOL_X,d2
-        cmpi.w  #TOOL_COUNT*TOOL_WIDTH,d2
+        cmpi.w  #WORLD_TOOLS*TOOL_WIDTH,d2
         bcc.s   .outside
         divu.w  #TOOL_WIDTH,d2
+        tst.b   world_mode
+        bne.s   .tool
+        cmpi.w  #TOOL_COUNT,d2
+        bcc.s   .outside
         tst.b   yard_mode
         beq.s   .tool
         cmpi.w  #YARD_TOOLS,d2
@@ -368,8 +373,13 @@ paint_palette:
         dbra    d1,.plane
         lea     TOOL_WIDTH/8(a4),a4
         addq.w  #1,d7
-        cmpi.w  #TOOL_COUNT+2,d7
-        bcs.s   .tool
+        moveq   #TOOL_COUNT+2,d0
+        tst.b   world_mode
+        beq.s   .last
+        moveq   #WORLD_TOOLS+2,d0
+.last:
+        cmp.w   d0,d7
+        bcs     .tool
 .done:
         rts
 
@@ -607,3 +617,7 @@ b_cell:                         ; row x map_width + column, one word each
 ; The resources available in the world: plastic, then steel.
 resources:
         dc.w    0,0
+; The parts that the workshops made: frames, casings and motors.
+parts:
+        dc.b    0,0,0
+        even

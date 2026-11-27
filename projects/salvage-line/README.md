@@ -121,8 +121,9 @@ the view.
 
 ### Build in the world
 
-The HUD below the view has all six tools: gatherer, belt, sorter, bend,
-plastic bin and steel bin. You place the bins where you want them.
+The HUD below the view has seven tools: gatherer, belt, sorter, bend,
+plastic bin, steel bin and workshop. You place the bins where you want
+them.
 
 Each building costs plastic and steel from the resources. The two rows below
 the palette show the cost of each tool: **P** for plastic and **S** for
@@ -138,8 +139,9 @@ amber frame marks a tool that costs more than the resources.
 | Bend | 0 | 1 |
 | Plastic bin | 1 | 2 |
 | Steel bin | 1 | 2 |
+| Workshop | 4 | 6 |
 
-- Click a tool, or press 1 to 6. The preview right of the palette shows
+- Click a tool, or press 1 to 7. The preview right of the palette shows
   the tool and its facing.
 - Click **Turn** or the preview, or press R, to turn the tool.
 - Click a cell in the view to place the tool there. A pile or a rock
@@ -152,6 +154,35 @@ not keep a count. Each item that a bin receives adds one to the resources
 available: plastic or steel. The HUD shows both amounts above the palette.
 Each amount stops at 9999. All bins of one kind add to the same amount.
 [worldplay.s](worldplay.s) holds the world clicks and the HUD.
+
+### Workshops
+
+A workshop makes parts from the resources. Turn it before you place it
+to select its part. The hatch of the workshop shows the part. To change
+the part, lift the workshop and place it again.
+
+| Part | Plastic | Steel |
+| --- | --- | --- |
+| Frame | 0 | 3 |
+| Casing | 3 | 0 |
+| Motor | 1 | 2 |
+
+A workshop takes the cost of a part when it starts the part. The part is
+done 60 steps later: 300 frames, or 5 seconds on NTSC. If the resources
+cannot pay for the next part, the workshop waits. The HUD shows the parts
+right of the resources: **F** for frames, **C** for casings and **M** for
+motors. Each count stops at 99. Turrets will use the parts.
+
+Nothing enters or leaves a workshop on a belt. [workshop.s](workshop.s)
+holds the rule. The workshops run after the line in each step, from the
+last building of the list to the first. That order decides which
+workshop gets the resources when both wait for them.
+
+The `workshops` check does the `world-build` clicks with 20 plastic and
+40 steel. It then places a frame workshop and a motor workshop and runs
+300 steps. The parts and the resources must agree with the line model.
+The steel runs short, so the workshops wait in the check. The
+`free-parts` control does not take the cost of a part, and must fail.
 
 The moving items are drawn in world pixels into the ring of the hidden
 buffer. The order is from the smooth-scrolling guide: restore, then the

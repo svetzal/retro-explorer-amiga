@@ -521,6 +521,7 @@ paint_frame:
         include "view.s"
         include "keys.s"
         include "worldplay.s"
+        include "workshop.s"
 
         section display,DATA_C
 ; The start of each Copper list. BPLCON2 $24 puts every sprite in front of
