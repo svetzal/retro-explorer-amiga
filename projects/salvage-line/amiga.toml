@@ -41,6 +41,10 @@ gatherer_queue_middle = { at = "data", offset = 214, size = 1 }
 gatherer_queue_front = { at = "data", offset = 254, size = 1 }
 # Raster lines, then the number of items drawn (two words).
 cargo_cost = { at = "data", offset = 398, size = 4 }
+# The shown pointer sprite's SPR0POS and SPR0CTL words.
+pointer = { at = "data", offset = 402, size = 4 }
+# Audit frames, frames in which the shown bitmap changed, false frame wraps.
+display_audit = { at = "data", offset = 406, size = 6 }
 
 [variants.complete-line]
 defines = ["TEST_LINE"]
@@ -70,6 +74,15 @@ defines = ["TEST_LINE", "TEST_YARD", "STALLED_ROUTE"]
 
 [variants.backlog]
 defines = ["TEST_LINE", "TEST_YARD", "BACKLOG"]
+
+# Runs the game loop for 60 frames on the backlog yard. The shown bitmap
+# must not change while the hidden one is drawn.
+[variants.flicker-audit]
+defines = ["TEST_LINE", "TEST_YARD", "BACKLOG", "AUDIT"]
+
+[variants.draw-shown]
+defines = ["TEST_LINE", "TEST_YARD", "BACKLOG", "AUDIT", "DRAW_SHOWN"]
+control = true
 
 # A measurement, not a test: snapshot it and read cargo_cost.bin.
 [variants.cargo-cost]

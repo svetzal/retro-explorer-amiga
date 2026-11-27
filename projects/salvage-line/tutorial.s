@@ -235,10 +235,10 @@ paint_status:
         mulu.w  #MESSAGE_BYTES,d6
         lea     messages,a0
         adda.l  d6,a0
-        lea     planes+141*ROW_BYTES+4,a1
+        screen  141*ROW_BYTES+4,a1
         tst.b   yard_mode
         beq.s   .copy_message
-        lea     planes+184*ROW_BYTES+4,a1
+        screen  184*ROW_BYTES+4,a1
         tst.w   d6
         bne.s   .copy_message
         lea     blank_message,a0
@@ -251,20 +251,20 @@ paint_status:
         beq.s   .goals
         lea     inventory-2,a0
         move.b  (a0,d0.w),d0
-        lea     planes+142*ROW_BYTES+34,a1
+        screen  142*ROW_BYTES+34,a1
         tst.b   yard_mode
         beq.s   .stock_digit
-        lea     planes+185*ROW_BYTES+34,a1
+        screen  185*ROW_BYTES+34,a1
 .stock_digit:
         bsr     draw_digit
 .goals:
         moveq   #0,d0
         move.b  plastic_total,d0
-        lea     planes+21*ROW_BYTES+10,a1
+        screen  21*ROW_BYTES+10,a1
         bsr     draw_digit
         moveq   #0,d0
         move.b  steel_total,d0
-        lea     planes+21*ROW_BYTES+34,a1
+        screen  21*ROW_BYTES+34,a1
         bsr     draw_digit
         tst.b   yard_mode
         bne     paint_yard_controls
@@ -278,7 +278,7 @@ cell_address:
         lsr.w   #3,d0
         mulu.w  #TILE_SIZE*ROW_BYTES,d0
         add.w   d1,d0
-        lea     planes+YARD_Y*ROW_BYTES+YARD_X/8,a1
+        screen  YARD_Y*ROW_BYTES+YARD_X/8,a1
         adda.w  d0,a1
         rts
 
@@ -314,7 +314,7 @@ draw_edge:
 
 ; Mark the selected icon.
 paint_palette:
-        lea     planes+TOOL_Y*ROW_BYTES+TOOL_X/8,a4
+        screen  TOOL_Y*ROW_BYTES+TOOL_X/8,a4
         moveq   #2,d7
 .tool:
         tst.b   yard_mode
@@ -345,39 +345,6 @@ paint_palette:
         cmpi.w  #TOOL_COUNT+2,d7
         bcs.s   .tool
 .done:
-        rts
-
-; Toggle a five-pixel crosshair at the mouse position. Call again to erase it.
-draw_pointer:
-        move.w  mouse_x,d0
-        subq.w  #2,d0
-        move.w  d0,d1
-        andi.w  #7,d1
-        lsr.w   #3,d0
-        move.w  mouse_y,d2
-        subq.w  #2,d2
-        mulu.w  #ROW_BYTES,d2
-        add.w   d0,d2
-        lea     planes,a1
-        adda.w  d2,a1
-        moveq   #PLANES-1,d4
-.plane:
-        move.l  a1,a2
-        lea     pointer_rows,a0
-        moveq   #4,d3
-.row:
-        move.w  (a0)+,d2
-        lsr.w   d1,d2
-        tst.b   d2
-        beq.s   .first_byte
-        eor.b   d2,1(a2)
-.first_byte:
-        lsr.w   #8,d2
-        eor.b   d2,(a2)
-        lea     ROW_BYTES(a2),a2
-        dbra    d3,.row
-        lea     SCREEN_PLANE(a1),a1
-        dbra    d4,.plane
         rts
 
 draw_digit:
@@ -486,8 +453,6 @@ target_colour:
         dc.b    -1,-1,0,-1                ; palette index 11 (teal)
 idle_colour:
         dc.b    0,-1,0,0                  ; palette index 2
-pointer_rows:
-        dc.w    $2000,$2000,$f800,$2000,$2000
 game_state:
 buildings:
         dc.b    0,0,0,0,0,0,0,0
@@ -548,4 +513,15 @@ yard_turn:
 cost_lines:
         dc.w    0
 cost_stamps:
+        dc.w    0
+; For the check only: the shown pointer sprite's control words, then the
+; frames run by the audit build, the frames in which the shown bitmap
+; changed while the hidden one was drawn, and the false frame wraps.
+pointer_words:
+        dc.l    0
+audit_frames:
+        dc.w    0
+audit_bad:
+        dc.w    0
+false_wraps:
         dc.w    0

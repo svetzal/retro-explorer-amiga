@@ -1,5 +1,31 @@
 """Expected placement and deliveries for the yard checkpoints."""
 
+# The pointer starts at the tutorial cursor (YARD_X + 32, TOOL_Y - 6). The
+# check sends no mouse input, so it stays there.
+CURSOR = (64 + 32, 161 - 6)
+POINTER_ROWS = 5
+AUDIT_FRAMES = 60
+
+
+def pointer_words(variant: str | None) -> bytes:
+    """SPR0POS and SPR0CTL of a 5 x 5 crosshair centred on the cursor.
+
+    With DIWSTRT $2c81, playfield pixel (x, y) is HSTART $80 + x and
+    VSTART 44 + y (guidance/techniques/hardware-sprites.md). POS holds
+    VSTART 7-0 and HSTART 8-1. CTL holds VSTOP 7-0 and HSTART bit 0 (HRM
+    node00BA, node00BB). VSTOP is the line after the last row.
+    """
+    # The hover test puts the mouse over the third icon (TOOL_X + 2 x
+    # TOOL_WIDTH + 8, TOOL_Y + 8).
+    mouse = (16 + 2 * 24 + 8, 161 + 8) if variant == "hover-tool" else CURSOR
+    left, top = mouse[0] - 2, mouse[1] - 2
+    hstart = 0x80 + left
+    vstart = 44 + top
+    vstop = vstart + POINTER_ROWS
+    pos = (vstart & 0xFF) << 8 | hstart >> 1
+    ctl = (vstop & 0xFF) << 8 | hstart & 1
+    return pos.to_bytes(2, "big") + ctl.to_bytes(2, "big")
+
 
 def expected_free_yard(variant: str) -> dict[str, bytes]:
     buildings = bytearray(40)
@@ -51,8 +77,14 @@ def expected_free_yard(variant: str) -> dict[str, bytes]:
 
 
 def expected_memory(variant: str | None = None) -> dict[str, bytes]:
+    shown = {"pointer": pointer_words(variant)}
+    if variant in ("flicker-audit", "draw-shown"):
+        # Every frame draws into the hidden buffer only, and each switch
+        # waits for a true frame wrap.
+        audit = AUDIT_FRAMES.to_bytes(2, "big") + bytes(4)
+        return {**shown, "display_audit": audit}
     if variant in ("north-route", "south-route", "stalled-route", "backlog"):
-        return expected_free_yard(variant)
+        return {**shown, **expected_free_yard(variant)}
     built = variant in ("complete-line", "missing-bend")
     pads = [0] * 8 + [1, 2, 3, 3, 4, 3, 3, 6] + [0, 0, 0, 0, 5, 3, 3, 7]
     if not built:
@@ -61,6 +93,7 @@ def expected_memory(variant: str | None = None) -> dict[str, bytes]:
     if variant == "wrong-tool":
         palette = [3, 2]
     return {
+        **shown,
         "yard": bytes(pads),
         "bins": bytes([3, 3] if built else [0, 0]),
         "palette": bytes(palette),

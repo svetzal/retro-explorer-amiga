@@ -187,10 +187,49 @@ and one redraw of every item against the raster beam, with the display on.
 The first word of `cargo_cost.bin` is the number of raster lines. The
 second word is the number of items.
 
-Measured in Amiberry on 2026-11-26: 11 items used 74 lines, about 7 lines
+Measured in Amiberry on 2026-11-26: 11 items used 75 lines, about 7 lines
 for each item. The CPU method used 197 lines for the same 11 items. The
-CPU part that finds each item's position is now most of the cost. The
-number of lines in one NTSC frame is still an open question in the guide.
+CPU part that finds each item's position is now most of the cost. An NTSC
+frame has lines 0 to 262 (Hardware Reference Manual, node0053), so the
+cargo uses less than a third of a frame.
+
+## Display without flicker
+
+The program owns the blitter through graphics.library for its whole life.
+It turns off all DMA and makes no system call after that, so it never
+gives the blitter back.
+
+The game has two bitmaps and two Copper lists. It draws each frame into
+the hidden bitmap. Then it writes that bitmap's Copper list to `COP1LC`,
+so the display switches at the next frame start. It waits for the frame
+wrap before it draws into the other bitmap. The
+[blitter objects guide](../../guidance/techniques/blitter-objects.md)
+describes the method, the beam read and their sources.
+
+Each bitmap has its own cargo saves and its own tile cache. A repaint marks
+both bitmaps. The game repaints the hidden bitmap after its cargo is
+restored, and the other bitmap in the next frame.
+
+The pointer is hardware sprite 0, a white crosshair in colour 17. The CPU
+does not draw it. Each bitmap's Copper list points at its own copy of the
+sprite, so the pointer moves with the display switch. `BPLCON2` `$24` puts
+the sprite in front of the playfield. The
+[hardware sprites guide](../../guidance/techniques/hardware-sprites.md)
+describes the sprite data and its position.
+
+```sh
+uv run python scripts/amiga.py check projects/salvage-line --variant flicker-audit
+uv run python scripts/amiga.py check projects/salvage-line --variant draw-shown
+```
+
+The flicker audit builds the backlog yard. It then runs the game loop for
+60 frames. In each frame it sums the shown bitmap before and after the
+drawing. The sum must not change, and each switch must wait for a true
+frame wrap. The `draw-shown` control draws into the shown bitmap. It must
+fail.
+
+Every check also compares the control words of the shown pointer
+sprite with the mouse position.
 
 ## Display sources
 
@@ -203,6 +242,9 @@ describes the display window, Copper list and DMA. Read on 2026-11-26.
 - Chapter 7 gives the [DMA controls][dma]. Appendix B lists the
   [register addresses][registers].
 - Chapter 8 describes the [mouse counters and left button][mouse].
+- Chapter 4 describes the sprites. Read the
+  [hardware sprites guide](../../guidance/techniques/hardware-sprites.md)
+  for the nodes.
 
 [playfield]: https://web.archive.org/web/20260218121126/https://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node0077.html
 [display]: https://web.archive.org/web/20250805080752/https://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node02CC.html

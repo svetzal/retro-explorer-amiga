@@ -34,9 +34,13 @@ wait_blit:
         bne.s   .busy
         rts
 
-; Copy each save back to the screen address that it came from.
+; Each display buffer has its own saves and draw list (main.s BUF_*), so a
+; restore uses only what was saved in that buffer.
+
+; Copy each save in the hidden buffer back to the address it came from.
 erase_cargo:
-        move.w  cargo_count,d7
+        movea.l hidden,a0
+        move.w  BUF_COUNT(a0),d7
         beq.s   .done
         bsr     wait_blit
         move.w  #$09f0,BLTCON0(a5)      ; USEA|USED, D = A
@@ -44,8 +48,9 @@ erase_cargo:
         move.l  #-1,BLTAFWM(a5)
         move.w  #0,BLTAMOD(a5)
         move.w  #CARGO_SCREEN_MOD,BLTDMOD(a5)
-        lea     cargo_saved,a3
-        lea     cargo_draws,a4
+        movea.l BUF_SAVES(a0),a3
+        movea.l BUF_DRAWS(a0),a4
+        clr.w   BUF_COUNT(a0)
         subq.w  #1,d7
 .stamp:
         movea.l (a4),a1
@@ -56,7 +61,6 @@ erase_cargo:
         move.w  #CARGO_SIZE,BLTSIZE(a5)
         lea     CARGO_BYTES(a3),a3
         dbra    d7,.stamp
-        clr.w   cargo_count
         bsr     wait_blit               ; the CPU paints after this
 .done:
         rts
@@ -70,8 +74,9 @@ draw_cargo:
         move.l  #-1,BLTAFWM(a5)
         move.w  #CARGO_SCREEN_MOD,BLTAMOD(a5)
         move.w  #0,BLTDMOD(a5)
-        lea     cargo_saved,a3
-        lea     cargo_draws,a4
+        movea.l hidden,a0
+        movea.l BUF_SAVES(a0),a3
+        movea.l BUF_DRAWS(a0),a4
         lea     slots,a6
         moveq   #0,d6
         move.w  #CARGO_SLOTS-1,d7
@@ -91,7 +96,8 @@ draw_cargo:
         add.w   d0,d0
         mulu.w  #ROW_BYTES,d1
         add.w   d0,d1
-        lea     planes,a1
+        movea.l hidden,a1
+        movea.l BUF_BITMAP(a1),a1
         adda.w  d1,a1
         bsr     wait_blit
         move.l  a1,BLTAPT(a5)
@@ -108,14 +114,15 @@ draw_cargo:
         addq.w  #1,d6
 .next:
         dbra    d7,.slot
-        move.w  d6,cargo_count
+        movea.l hidden,a0
+        move.w  d6,BUF_COUNT(a0)
         beq.s   .done
         bsr     wait_blit
         move.w  #0,BLTAMOD(a5)
         move.w  #0,BLTBMOD(a5)
         move.w  #CARGO_SCREEN_MOD,BLTCMOD(a5)
         move.w  #CARGO_SCREEN_MOD,BLTDMOD(a5)
-        lea     cargo_draws,a4
+        movea.l BUF_DRAWS(a0),a4
         subq.w  #1,d6
 .draw:
         movea.l (a4)+,a1
@@ -133,7 +140,7 @@ draw_cargo:
         move.l  a1,BLTDPT(a5)
         move.w  #CARGO_SIZE,BLTSIZE(a5)
         dbra    d6,.draw
-        bsr     wait_blit               ; the CPU draws the pointer next
+        bsr     wait_blit
 .done:
         rts
 
@@ -224,13 +231,15 @@ cargo_art:
         incbin  "art/cargo.bin"
 
         section cargo_state,BSS
-cargo_count:
-        ds.w    1
-cargo_draws:
+cargo_draws0:
+        ds.b    CARGO_DRAW*CARGO_SLOTS
+cargo_draws1:
         ds.b    CARGO_DRAW*CARGO_SLOTS
 cargo_entry:
         ds.b    YARD_CELLS
 
         section cargo_saves,BSS_C
-cargo_saved:
+cargo_saved0:
+        ds.b    CARGO_BYTES*CARGO_SLOTS
+cargo_saved1:
         ds.b    CARGO_BYTES*CARGO_SLOTS

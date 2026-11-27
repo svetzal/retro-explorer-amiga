@@ -30,12 +30,12 @@ try_next_yard:
 
 enter_yard:
         st      yard_mode
-        lea     yard_background,a0
-        lea     planes,a1
-        move.w  #PLANES*PLANE_BYTES/4-1,d0
-.copy:
-        move.l  (a0)+,(a1)+
-        dbra    d0,.copy
+        ; Copy the background into both buffers. Their cargo saves and
+        ; tile caches belong to the old picture, so drop them.
+        lea     buf0,a2
+        bsr     .background
+        lea     buf1,a2
+        bsr     .background
         lea     yard_layout,a0
         lea     yard_buildings,a1
         moveq   #YARD_CELLS-1,d0
@@ -69,6 +69,21 @@ enter_yard:
         clr.b   hover_tool
         move.b  #PLASTIC,sorter_output
         st      redraw
+        rts
+; a2 = buffer.
+.background:
+        lea     yard_background,a0
+        movea.l BUF_BITMAP(a2),a1
+        move.w  #SCREEN_BYTES/4-1,d0
+.copy:
+        move.l  (a0)+,(a1)+
+        dbra    d0,.copy
+        clr.w   BUF_COUNT(a2)
+        movea.l BUF_DRAWN(a2),a1
+        moveq   #YARD_CELLS-1,d0
+.forget:
+        move.w  #-1,(a1)+
+        dbra    d0,.forget
         rts
 
 click_free_yard:
@@ -245,7 +260,8 @@ paint_free_yard:
         beq.s   .cache
         bset    #8,d0
 .cache:
-        lea     yard_drawn,a0
+        movea.l hidden,a0               ; each buffer has its own tile cache
+        movea.l BUF_DRAWN(a0),a0
         move.w  d7,d2
         add.w   d2,d2
         cmp.w   (a0,d2.w),d0
@@ -281,21 +297,21 @@ paint_next_yard:
         cmpi.b  #GOAL,steel_total
         bne     .done
         lea     yard_buttons,a0
-        lea     planes+TOOL_Y*ROW_BYTES+NEXT_X/8,a1
+        screen  TOOL_Y*ROW_BYTES+NEXT_X/8,a1
         bra.s   copy_yard_button
 .done:
         rts
 
 paint_yard_controls:
         lea     yard_buttons+BUTTON_BYTES,a0
-        lea     planes+TOOL_Y*ROW_BYTES+TURN_X/8,a1
+        screen  TOOL_Y*ROW_BYTES+TURN_X/8,a1
         bsr.s   copy_yard_button
         lea     yard_buttons+BUTTON_BYTES*2,a0
         cmpi.b  #-1,active_tool
         bne.s   .lift
         lea     BUTTON_BYTES(a0),a0
 .lift:
-        lea     planes+TOOL_Y*ROW_BYTES+LIFT_X/8,a1
+        screen  TOOL_Y*ROW_BYTES+LIFT_X/8,a1
         bsr.s   copy_yard_button
         moveq   #0,d0
         move.b  active_tool,d0
@@ -308,7 +324,7 @@ paint_yard_controls:
         moveq   #GROUND_TILE+1,d0
 .preview:
         bsr     free_tile_source
-        lea     planes+160*ROW_BYTES+PREVIEW_X/8,a1
+        screen  160*ROW_BYTES+PREVIEW_X/8,a1
         bra     copy_tile
 
 copy_yard_button:
@@ -403,6 +419,7 @@ measure_cargo:
 .empty:
         dbra    d0,.count
         move.w  d1,cost_stamps
+        bsr     draw_cargo              ; the hidden buffer gets items to restore
 .line:
         cmpi.b  #32,VHPOSR(a5)
         bne.s   .line
