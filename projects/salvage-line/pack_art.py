@@ -446,7 +446,32 @@ def pack_cargo() -> None:
     (ART / "cargo.bin").write_bytes(b"".join(items))
 
 
+def world_tiles() -> list[Image.Image]:
+    """The world tiles: four ground variants, a trash pile and a rock."""
+    grounds = [finish_tile(ground_tile(seed), 0) for seed in (42, 7, 19)]
+    grounds.append(finish_tile(ground_tile(3, "scrub"), 0))
+    return [*grounds, finish_tile(yard_tile(1), 1), finish_tile(ground_tile(42, "rock"), 8)]
+
+
+def pack_world() -> None:
+    """Each tile twice, 24 rows of planes 0-3, two words per plane row.
+
+    The first copy starts at bit 15 of the first word (an even tile column).
+    The second starts 8 pixels later (an odd tile column). Two masks follow.
+    """
+    data = []
+    for tile in world_tiles():
+        for left in (0, 8):
+            wide, _ = canvas((32, 24))
+            wide.paste(tile, (left, 0))
+            data.append(encode_screen(wide))
+    for mask in (b"\xff\xff\xff\x00", b"\x00\xff\xff\xff"):
+        data.append(mask * (24 * 4))
+    (ART / "world.bin").write_bytes(b"".join(data))
+
+
 if __name__ == "__main__":
     pack_art()
     pack_free_yard()
     pack_cargo()
+    pack_world()

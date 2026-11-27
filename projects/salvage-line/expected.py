@@ -1,5 +1,7 @@
 """Expected placement and deliveries for the yard checkpoints."""
 
+from pathlib import Path
+
 # The pointer starts at the tutorial cursor (YARD_X + 32, TOOL_Y - 6). The
 # check sends no mouse input, so it stays there.
 CURSOR = (64 + 32, 161 - 6)
@@ -393,9 +395,117 @@ def expected_real_time() -> dict[str, bytes]:
     return {**line, "simulation": simulation}
 
 
-def expected_memory(variant: str | None = None) -> dict[str, bytes]:
+# The world view, from guidance/techniques/smooth-scrolling.md: a ring
+# bitmap for each display buffer, linear in x and circular in y. World pixel
+# (x, y) of plane p is at x / 8 + p * 48 + (y mod 168) * 192, after two
+# bytes of padding. Each buffer draws the tiles that its view needs and its
+# held range lacks.
+TILE = 24
+VIEW = (320, 144)
+RING_PLANE = 48
+RING_ROW = 4 * RING_PLANE
+RING_ROWS = 7 * TILE
+RING_PAD = 2
+RING_BYTES = RING_PAD + (RING_ROWS + 4) * RING_ROW
+FIRST_SHOWN = 0x2C
+VIEW_START = (64 * TILE - VIEW[0] // 2, 64 * TILE - VIEW[1] // 2)
+PAN_PATH = [(40, 3, 0), (60, 0, 2), (30, -2, -3), (6, 5, 4), (25, -1, 1)]
+WORLD_ART = Path(__file__).parent / "art" / "world.bin"
+TILE_COPY = 24 * 4 * 4  # 24 rows, 4 planes, 2 words
+GROUND_TILES = (0, 1, 2, 0, 1, 2, 0, 3)  # scrub (3) in one cell of eight
+
+
+def world_tile(world: bytes, column: int, row: int) -> int:
+    """Pile 4, rock 5, else a ground tile from a 16-bit hash of the cell."""
+    code = world[row * WORLD_SIZE + column]
+    if code == 1:
+        return 4
+    if code == 8:
+        return 5
+    a = 0x9E * column + 0x3B * row
+    b = (column ^ (row << 3)) * (row ^ (column << 2) ^ 0x55)
+    h = (a ^ b) & 0xFFFF
+    h ^= h >> 5
+    return GROUND_TILES[h & 7]
+
+
+def draw_tile(ring: bytearray, art: bytes, world: bytes, column: int, row: int) -> None:
+    odd = column & 1
+    source = world_tile(world, column, row) * 2 * TILE_COPY + odd * TILE_COPY
+    mask = 6 * 2 * TILE_COPY + odd * TILE_COPY
+    left = column * TILE // 8 - odd  # the word that holds the tile's left pixel
+    base = RING_PAD + left + (row % 7) * TILE * RING_ROW
+    for y in range(TILE):
+        for plane in range(4):
+            for i in range(4):
+                at = base + y * RING_ROW + plane * RING_PLANE + i
+                a = art[mask + (y * 4 + plane) * 4 + i]
+                b = art[source + (y * 4 + plane) * 4 + i]
+                ring[at] = (b & a) | (ring[at] & ~a & 0xFF)
+
+
+def needed(x: int, y: int) -> tuple[int, int, int, int]:
+    return x // TILE, (x + VIEW[0] - 1) // TILE, y // TILE, (y + VIEW[1] - 1) // TILE
+
+
+def view_copper(x: int, y: int, ring: int) -> bytes:
+    """BPLCON1, the wrap WAIT word and the plane 1 pointers at the top and
+    at the wrap, for a view of the ring at address `ring` (H1, D1 in the
+    guide). With no wrap in the view, the last line gets the pointers that
+    the fetch reaches anyway."""
+    first = -(-x // 16) * 16 - 16
+    delay = first + 16 - x
+    top = y % RING_ROWS
+    wrap = RING_ROWS - top
+    reload = ring + first // 8
+    if wrap > VIEW[1] - 1:
+        wrap = VIEW[1] - 1
+        reload = ring + first // 8 + (top + wrap) * RING_ROW
+    return b"".join(
+        (
+            (delay * 0x11).to_bytes(2, "big"),
+            (((FIRST_SHOWN + wrap) << 8) | 1).to_bytes(2, "big"),
+            (ring + first // 8 + top * RING_ROW).to_bytes(4, "big"),
+            reload.to_bytes(4, "big"),
+        )
+    )
+
+
+REPORT_BYTES = 16
+
+
+def expected_world_view(data: int) -> dict[str, bytes]:
+    world = generate_world()
+    art = WORLD_ART.read_bytes()
+    rings = [bytearray(RING_BYTES), bytearray(RING_BYTES)]
+    held: list[tuple[int, int, int, int] | None] = [None, None]
+    x, y = VIEW_START
+    views = [(x, y)]
+    for steps, dx, dy in PAN_PATH:
+        for _ in range(steps):
+            x, y = x + dx, y + dy
+            views.append((x, y))
+    for picture, (x, y) in enumerate(views):
+        buffer = picture % 2
+        left, right, top, bottom = needed(x, y)
+        old = held[buffer]
+        for row in range(top, bottom + 1):
+            for column in range(left, right + 1):
+                inside = old and old[0] <= column <= old[1] and old[2] <= row <= old[3]
+                if not inside:
+                    draw_tile(rings[buffer], art, world, column, row)
+        held[buffer] = (left, right, top, bottom)
+    shown = (len(views) - 1) % 2
+    ring = data + REPORT_BYTES + RING_PAD + shown * RING_BYTES
+    report = x.to_bytes(2, "big") + y.to_bytes(2, "big") + view_copper(x, y, ring)
+    return {"view_report": report, "ring0": bytes(rings[0]), "ring1": bytes(rings[1])}
+
+
+def expected_memory(variant: str | None = None, data: int = 0) -> dict[str, bytes]:
     if variant in ("world", "wrong-seed"):
         return {"world": generate_world()}
+    if variant in ("world-pan", "shared-edges", "wrong-delay", "no-wrap"):
+        return expected_world_view(data)
     shown = {"pointer": pointer_words(variant)}
     if variant in ("flicker-audit", "draw-shown"):
         # Every frame draws into the hidden buffer only.

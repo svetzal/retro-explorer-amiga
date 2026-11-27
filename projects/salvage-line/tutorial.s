@@ -121,6 +121,8 @@ update_hover:
         rts
 
 click_screen:
+        tst.b   world_mode
+        bne     .done                   ; the world has no tools yet
         tst.b   yard_mode
         bne     click_free_yard
         bsr     try_next_yard
@@ -128,7 +130,7 @@ click_screen:
         bne     .done
         andi.l  #$ffff,d0
         andi.l  #$ffff,d1
-        bsr.s   tool_at
+        bsr     tool_at
         tst.b   d2
         beq.s   .yard
         move.b  d2,active_tool

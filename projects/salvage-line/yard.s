@@ -24,7 +24,11 @@ try_next_yard:
         bcs     .done
         cmpi.w  #TOOL_Y+TOOL_HEIGHT,d1
         bcc     .done
+    ifd WORLD_VIEW
+        bra     enter_world             ; the world, behind a build switch
+    else
         bra.s   enter_yard
+    endif
 .done:
         rts
 

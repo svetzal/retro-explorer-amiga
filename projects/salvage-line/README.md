@@ -79,7 +79,8 @@ Deliver three items to each bin to complete the yard.
 
 The game builds a world of 128 × 128 tiles from a fixed seed in
 [world.s](world.s). The same seed always gives the same world. The world
-is not shown yet. It will replace the second yard.
+replaces the second yard. The world view is complete only in part, so it
+is behind a build switch. Read "The world view" below.
 
 - **Trash piles** are rare and spread out. The world has 8 × 8 regions of
   16 × 16 tiles. Each region has one chance in four of one pile, at least
@@ -98,6 +99,47 @@ uv run python scripts/amiga.py check projects/salvage-line --variant wrong-seed
 The world check compares all 16384 tiles with a model of the same rules in
 [expected.py](expected.py). The `wrong-seed` control builds the world from
 another seed. It must fail.
+
+### The world view
+
+The world shows in a view of 320 × 144 pixels (6 tile rows) above the HUD.
+The view scrolls smoothly in all directions, one pixel at a time. The HUD
+is rows 144 to 199 of the screen bitmap, and it does not move.
+[view.s](view.s) does this as the smooth-scrolling guide describes:
+
+- Each display buffer has a ring bitmap of 384 × 168 pixels (7 tile rows).
+  It is linear in x and circular in y.
+- Each buffer keeps the range of tiles that it holds. In each picture it
+  draws only the tiles that the view needs and it does not hold. A tile is
+  one blit.
+- The Copper list of each buffer sets the fine scroll (`BPLCON1`), loads
+  ring row 0 again where the ring wraps, and loads the HUD at line 188.
+- The ground tiles come from a hash of each cell, so the world needs no
+  memory for them. Scrub grows in about one cell of eight.
+
+Build the `world-view` variant to try it. In that build, Next Yard opens
+the world instead of the second yard. The view does not move yet, and you
+cannot place buildings in it yet.
+
+```sh
+uv run python scripts/amiga.py run projects/salvage-line --variant world-view
+```
+
+The `world-pan` check moves the view along a path of 162 pictures. The
+path crosses tile columns, tile rows and the ring wrap in both directions.
+The check compares both rings, byte for byte, with a model in
+[expected.py](expected.py). It also compares the fine scroll, the wrap line
+and the plane pointers in the shown Copper list. These controls must fail:
+
+- `shared-edges` keeps one tile range for both buffers, so each buffer
+  misses the tiles that the other one drew.
+- `wrong-delay` writes the fine scroll as 16 minus the delay.
+- `no-wrap` does not load ring row 0 again where the ring wraps.
+
+```sh
+uv run python scripts/amiga.py check projects/salvage-line --variant world-pan
+uv run python scripts/amiga.py check projects/salvage-line --variant no-wrap
+```
 
 ## Rates, capacity and queues
 

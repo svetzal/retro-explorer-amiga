@@ -45,7 +45,7 @@ WaitBlit equ -228
 CHECK    equ $100
 
 ; A display buffer: its bitmap, cargo saves, cargo draw list, Copper list,
-; pointer sprite and tile cache. The program draws into the buffer that
+; pointer sprite and tile cache, then its world view (view.s BUF_*). The program draws into the buffer that
 ; `hidden` names, while the other one shows. Read the double buffering part
 ; of guidance/techniques/blitter-objects.md.
 BUF_BITMAP equ 0
@@ -99,6 +99,9 @@ start:
         bra     hold
     endif
         bsr     init_tutorial
+    ifd WORLD_PAN
+        bsr     enter_world
+    endif
     ifd TEST_LINE
         bsr     test_line
     endif
@@ -136,6 +139,14 @@ start:
         ; Show the first buffer for one full frame before the checkpoint.
         bsr     show_hidden
         bsr     wait_wrap
+    ifd WORLD_PAN
+        bsr     pan_world           ; for the check only
+        lea     world_report,a0
+        move.l  #1,CHECK+4.w
+        move.l  a0,CHECK+8.w
+        move.l  #"CHKP",CHECK.w
+        bra     hold
+    endif
     ifd AUDIT
         bsr     add_server
         move.w  #AUDIT_FRAMES,d7
@@ -254,6 +265,15 @@ draw_hidden:
         st      buf1+BUF_DIRTY
 .paint:
         movea.l hidden,a0
+        tst.b   world_mode
+        beq.s   .dirty
+        bsr     paint_world         ; the world view changes in each picture
+        movea.l hidden,a0
+        tst.b   BUF_DIRTY(a0)
+        beq.s   .cargo
+        clr.b   BUF_DIRTY(a0)       ; the HUD has no changing parts yet
+        bra.s   .cargo
+.dirty:
         tst.b   BUF_DIRTY(a0)
         beq.s   .cargo
         clr.b   BUF_DIRTY(a0)
@@ -289,6 +309,8 @@ place_pointer:
 ; a0 = buffer. Write its Copper list: the display, its plane pointers, its
 ; pointer sprite, null sprites for channels 1 to 7 and the colours.
 build_copper:
+        tst.b   world_mode
+        bne     build_world_copper
         movea.l BUF_COPPER(a0),a2
         lea     copper_head,a1
         moveq   #COPPER_HEAD/2-1,d0
@@ -420,6 +442,7 @@ paint_frame:
         include "line.s"
         include "sim.s"
         include "world.s"
+        include "view.s"
 
         section display,DATA_C
 ; The start of each Copper list. BPLCON2 $24 puts every sprite in front of
@@ -474,10 +497,16 @@ buf0:   dc.l    planes,cargo_saved0,cargo_draws0,copper0,pointer0,yard_drawn
         dc.w    0                   ; cargo items drawn
         dc.b    0,0                 ; repaint needed, pad
         dc.l    buf1
+        dc.l    ring0               ; the world view (view.s)
+        dc.w    0,0,0,0             ; tile columns and rows it holds
+        dc.b    0,0                 ; the range is set, pad
 buf1:   dc.l    planes1,cargo_saved1,cargo_draws1,copper1,pointer1,yard_drawn1
         dc.w    0
         dc.b    0,0
         dc.l    buf0
+        dc.l    ring1
+        dc.w    0,0,0,0
+        dc.b    0,0
 ; The tile cache of each buffer: the tile last drawn in each cell of the
 ; view, or -1.
 yard_drawn:
