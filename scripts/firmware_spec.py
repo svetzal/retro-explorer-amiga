@@ -3,9 +3,10 @@
 from collections.abc import Callable
 from pathlib import Path
 
+import adf
 import firmware
 import pytest
-from conftest import TEST_KEY, TEST_ROM, encrypt
+from conftest import TEST_KEY, TEST_LIBRARY, TEST_ROM, encrypt
 
 Prepare = Callable[..., dict[str, str]]
 
@@ -150,3 +151,72 @@ class DescribeRepositoryManifest:
         assert set(manifest.targets) == {"a500", "a1200"}
         for rom_ids in manifest.targets.values():
             assert all(rom_id in manifest.roms for rom_id in rom_ids)
+
+
+class DescribeSystemFiles:
+    def should_copy_a_verified_file_out_of_the_owner_disk_image(
+        self, project: Path, owner_disk: Callable[[Path], dict[str, str]]
+    ) -> None:
+        environ = owner_disk(project)
+
+        line = firmware.provision_file(project, "test-library", environ)
+
+        assert line == "test-library: verified Test library from TEST_PRODUCT_DIR"
+        assert firmware.installed_file(project, "test-library").read_bytes() == TEST_LIBRARY
+
+    def should_report_an_installed_file_without_the_source(
+        self, project: Path, owner_disk: Callable[[Path], dict[str, str]]
+    ) -> None:
+        firmware.provision_file(project, "test-library", owner_disk(project))
+
+        line = firmware.provision_file(project, "test-library", {})
+
+        assert line == "test-library: Test library is installed and verified"
+
+    def should_name_the_command_and_the_disk_image_when_it_is_missing(
+        self, project: Path, owner_disk: Callable[[Path], dict[str, str]]
+    ) -> None:
+        owner_disk(project)
+
+        with pytest.raises(firmware.FirmwareError) as error:
+            firmware.installed_file(project, "test-library")
+
+        message = str(error.value)
+        assert "setup.py --system-file test-library" in message
+        assert "disk image: adf/wb.adf; file: libs/test.library" in message
+
+    def should_explain_an_unset_variable_and_a_missing_image(
+        self, project: Path, owner_disk: Callable[[Path], dict[str, str]]
+    ) -> None:
+        environ = owner_disk(project)
+        (Path(environ["TEST_PRODUCT_DIR"]) / "adf/wb.adf").unlink()
+
+        with pytest.raises(firmware.FirmwareError, match="TEST_PRODUCT_DIR is not set"):
+            firmware.provision_file(project, "test-library", {})
+        with pytest.raises(firmware.FirmwareError, match="wb.adf does not exist"):
+            firmware.provision_file(project, "test-library", environ)
+
+    def should_refuse_a_file_that_differs_from_the_manifest(
+        self, project: Path, owner_disk: Callable[[Path], dict[str, str]]
+    ) -> None:
+        environ = owner_disk(project)
+        firmware.provision_file(project, "test-library", environ)
+        firmware.file_path(project, "test-library").write_bytes(b"changed")
+
+        with pytest.raises(firmware.FirmwareError, match="differs from Test library"):
+            firmware.installed_file(project, "test-library")
+
+    def should_refuse_an_image_without_the_file_and_an_unknown_name(
+        self, project: Path, owner_disk: Callable[[Path], dict[str, str]], tmp_path: Path
+    ) -> None:
+        environ = owner_disk(project)
+        program = tmp_path / "other"
+        program.write_bytes(b"x")
+        image = Path(environ["TEST_PRODUCT_DIR"]) / "adf/wb.adf"
+        image.unlink()
+        adf.bootable_adf(image, program, "wb")
+
+        with pytest.raises(firmware.FirmwareError, match="no file 'libs/test.library'"):
+            firmware.provision_file(project, "test-library", environ)
+        with pytest.raises(firmware.FirmwareError, match="no system file named 'nope'"):
+            firmware.installed_file(project, "nope")

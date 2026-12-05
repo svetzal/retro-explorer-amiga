@@ -8,6 +8,29 @@ ends. [The system guide](guidance/starter/system.md) gives the procedure.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-05
+
+### Added
+
+- Put more files on a project's boot disk. A `[disk]` table in
+  `amiga.toml` names files from the project folder, system files and
+  icons. A variant can have its own `disk` table. Read the project settings
+  in `guidance/starter/toolchain.md`.
+- Make a Workbench icon from a picture of up to 4 colours with
+  `scripts/icon.py`. An icon table in `[disk]` makes the icon at each build
+  and puts it beside the program.
+- Copy a system file out of your own Workbench disk image with
+  `setup.py --system-file <name>`. The first one is `wb13-icon-library`:
+  icon.library 34.2 from the Workbench 1.3 disk of Amiga Forever. Kickstart
+  1.3 does not have icon.library in ROM.
+- The `workbench-icon` example and the Workbench icons guide. The example
+  checks icons on Kickstart 3.1 and on Kickstart 1.3 with icon.library
+  34.2.
+
+### Changed
+
+- `AMIGA_FOREVER_DIR` now also supplies files from `Shared/adf/`.
+
 ## [0.3.0] - 2026-11-24
 
 <!-- markdownlint-configure-file { "MD024": { "siblings_only": true } } -->

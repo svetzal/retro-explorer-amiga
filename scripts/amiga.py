@@ -8,6 +8,10 @@ This tool assembles with vasm, writes a bootable ADF and drives Amiberry.
 
 build    assembles main.s into an AmigaDOS executable and writes a bootable
          OFS floppy, build/<project>/<project>.adf, that runs it at boot.
+         The [disk] table adds files from the project folder, system files
+         of firmware.json (setup.py --system-file) and icons that
+         scripts/icon.py makes from pictures. A variant's own disk table
+         replaces it.
 run      verifies the target's Kickstart ROM and opens Amiberry in a window
          at normal speed for a person. It collects no evidence.
 snapshot boots the ADF headless, runs to the checkpoint and saves the
@@ -55,6 +59,7 @@ from typing import Literal
 import adf
 import amiberry
 import firmware
+import icon
 import native
 import numpy as np
 from amiberry import EmulatorError, Session, field
@@ -91,11 +96,21 @@ class Target(BaseModel):
     fast_kib: int = Field(ge=0, multiple_of=1024)
 
 
+class Disk(BaseModel):
+    """Extra files on the boot disk. Each key is a path on the disk."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    files: dict[str, str] = {}  # disk path: a file in the project folder
+    system: list[str] = []  # system files of firmware.json, at their own disk paths
+    icons: dict[str, icon.Icon] = {}  # disk path of the object: its icon (path + ".info")
+
+
 class Variant(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
     defines: list[str] = []
     targets: list[str] | None = None
     control: bool = False
+    disk: Disk | None = None  # replaces the [disk] table for this variant
 
 
 class Region(BaseModel):
@@ -119,6 +134,7 @@ class Settings(BaseModel):
     targets: dict[str, Target] = Field(min_length=1)
     variants: dict[str, Variant] = {}
     check: Check = Check()
+    disk: Disk = Disk()
 
 
 class Project(BaseModel):
@@ -455,6 +471,37 @@ class Host:
         return Clock()
 
 
+def disk_files(project: Project, variant: str, out: Path) -> dict[str, Path]:
+    """Each extra disk path and the host file for it. Icons are made into `out`/disk."""
+    settings = project.settings
+    disk = (settings.variants[variant].disk if variant else None) or settings.disk
+    manifest = firmware.load(ROOT) if disk.system else None
+    entries: list[tuple[str, Path]] = []
+    for path, source in disk.files.items():
+        entries.append((path, _project_file(project, source)))
+    for file_id in disk.system:
+        item = manifest.system_file(file_id)
+        entries.append((item.disk_path, firmware.installed_file(ROOT, file_id)))
+    for path, settings_icon in disk.icons.items():
+        made = out / "disk" / f"{path}.info"
+        made.parent.mkdir(parents=True, exist_ok=True)
+        made.write_bytes(icon.make(settings_icon, project.folder))
+        entries.append((f"{path}.info", made))
+    files: dict[str, Path] = {}
+    for path, source in entries:
+        if path.lower() in {known.lower() for known in files}:
+            raise ProjectError(f"the disk path {path!r} is named twice")
+        files[path] = source
+    return files
+
+
+def _project_file(project: Project, source: str) -> Path:
+    path = project.folder / source
+    if not path.is_file():
+        raise ProjectError(f"{path} does not exist")
+    return path
+
+
 def build(project: Project, variant: str, host: Host) -> Path:
     out = project.output(variant)
     out.mkdir(parents=True, exist_ok=True)
@@ -462,7 +509,10 @@ def build(project: Project, variant: str, host: Host) -> Path:
     result = host.assemble(vasm_args(host.tool("vasm"), project, variant, program))
     if result.returncode != 0:
         raise ProjectError(f"vasm failed:\n{result.stdout}{result.stderr}")
-    return adf.bootable_adf(out / f"{project.name}.adf", program, project.name[: adf.MAX_NAME])
+    extras = disk_files(project, variant, out)
+    return adf.bootable_adf(
+        out / f"{project.name}.adf", program, project.name[: adf.MAX_NAME], extras
+    )
 
 
 def launch_args(project: Project, target_name: str, disk: Path) -> tuple[list[str], Path, str]:
@@ -614,7 +664,13 @@ def main(argv: list[str] | None = None, host: Host | None = None) -> int:
         project = load_project(arguments.project)
         handler, _ = COMMANDS[arguments.command]
         return handler(project, arguments, host or Host())
-    except (ProjectError, firmware.FirmwareError, adf.DiskError, EmulatorError) as error:
+    except (
+        ProjectError,
+        firmware.FirmwareError,
+        adf.DiskError,
+        icon.IconError,
+        EmulatorError,
+    ) as error:
         print(f"{arguments.command} failed: {error}", file=sys.stderr)
         return 1
 

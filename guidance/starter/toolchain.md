@@ -114,6 +114,27 @@ Setup refuses a ROM whose content differs from `firmware.json`. It refuses to
 replace a different file that is already in `local/roms/`. Inspect that file
 before you remove it.
 
+### System files from the owner's Workbench disks
+
+Some programs need a file from a Workbench disk on their boot disk. An
+example is `libs/icon.library`, which Kickstart 1.3 does not have in ROM.
+`firmware.json` records each such file under `files`. The record gives the
+checksum, the path on the boot disk and the disk image that holds the file.
+
+| Name | File | Path on the boot disk | Source |
+| --- | --- | --- | --- |
+| `wb13-icon-library` | icon.library 34.2 (Workbench 1.3) | `libs/icon.library` | Amiga Forever, `Shared/adf/amiga-os-134-workbench.adf` |
+
+Copy a file and do a check of it with this command. It reads the file out of
+the disk image and keeps it in ignored `local/workbench/`:
+
+```sh
+uv run python scripts/setup.py --system-file wb13-icon-library
+```
+
+A project puts the file on its disk with `system` in its `[disk]` table.
+Before each build, `scripts/amiga.py` checks the file again.
+
 Before each launch, `scripts/amiga.py` checks the installed ROM again. It
 stops with the recovery command when the check fails.
 
@@ -205,6 +226,15 @@ control = true           # optional: a failure control, which must fail
 checkpoint = 1        # the checkpoint number that the check waits for
 seconds = 60          # the time limit for one run, in host seconds
 memory = { board = { at = "data", size = 64 }, score = { at = 0x7f000, size = 4 } }
+
+[disk]                # optional: more files on the boot disk
+files = { "docs/readme.txt" = "readme.txt" }   # disk path = project file
+system = ["wb13-icon-library"]                 # system files of firmware.json
+
+[disk.icons.game]     # the icon game.info, made from a picture
+picture = "game.png"  # pens 0 to 3: palette indexes, or give `pens`
+tool_types = ["SOUND=ON"]
+stack = 8192
 ```
 
 - `build` assembles with `-Fhunkexe -kick1hunks`. The second option keeps
@@ -217,6 +247,17 @@ memory = { board = { at = "data", size = 64 }, score = { at = 0x7f000, size = 4 
   with `--variant <name>`.
 - A `[check.memory]` entry reads `size` bytes at `at` plus `offset`. The value
   `"data"` means the address that the program writes at `$108`.
+- `[disk]` adds files to the disk. A disk path such as `libs/x.library`
+  makes the drawers above the file. A path cannot replace the program or
+  `s/startup-sequence`. A variant with its own `disk` table uses that table
+  instead of `[disk]`.
+- An icon table takes the settings of `scripts/icon.py`: `picture`,
+  `selected`, `type` (`tool` or `project`), `default_tool`, `tool_types`,
+  `stack`, `position`, `highlight` (`complement`, `backfill` or `image`) and
+  `pens`. `build` writes the icon to `build/<project>/disk/` and to the disk.
+  Read the [Workbench icons guide](../techniques/workbench-icons.md) for the
+  meaning of each field. Run `uv run python scripts/icon.py --help` to make
+  an icon without a project.
 
 ### The checkpoint block
 

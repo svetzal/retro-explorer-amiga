@@ -12,7 +12,9 @@
 ;
 ; Variants (amiga.toml): PROJECT writes a project icon with a default tool,
 ; SELECT adds a second image, HANDMADE writes the .info bytes with DOS
-; instead of PutDiskObject (the layout that a host tool must write).
+; instead of PutDiskObject (the layout that a host tool must write), and
+; FROM_PICTURE writes nothing: build made the .info file from crate.png
+; with scripts/icon.py and put it on the disk.
 ; Controls: NO_MAGIC leaves do_Magic and do_Version 0, MOVED draws the
 ; image 1 pixel to the right of where the check looks.
 ;
@@ -172,6 +174,7 @@ start:
         move.l  d0,iconbase
         beq     report
         move.l  #1,OFF_RESULT+R_LIBOK(a5)     ; for the check only
+    IFND FROM_PICTURE                ; that build put the .info file on the disk
     IFND HANDMADE
         ; PutDiskObject appends ".info" to the name. It writes the
         ; DiskObject as it is, so the magic and version must be set.
@@ -200,6 +203,7 @@ start:
         bne     report
     ENDC
         move.l  #1,OFF_RESULT+R_PUTOK(a5)     ; for the check only
+    ENDC
 ; <<< END EXAMPLE
 
 ; --- CONTEXT: read the written .info file back as bytes (for the check only)

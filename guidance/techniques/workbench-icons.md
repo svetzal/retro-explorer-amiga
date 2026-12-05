@@ -9,13 +9,14 @@ program reads and writes icons with icon.library. It also explains how to make t
 ## Targets and limits
 
 - Measured: `a1200` (Kickstart 3.1, icon.library in ROM) and `a500`
-  (Kickstart 1.3) in Amiberry 8.5.0. No physical Amiga was tested.
+  (Kickstart 1.3, with icon.library 34.2 of Workbench 1.3 in `LIBS:`) in
+  Amiberry 8.5.0. No physical Amiga was tested.
   Kickstart 3.2 was not tested.
 - The check shows what icon.library writes and reads, and what `DrawImage`
   puts in the bitplanes. The starter's disk has no Workbench, so no check
   shows an icon in a Workbench window. No person looked at one.
-- On Kickstart 1.3, icon.library is not in ROM. A 1.3 icon.library that
-  reads these files was not measured. Read [Open questions](#open-questions).
+- On Kickstart 1.3, icon.library is not in ROM. The boot disk must hold
+  `libs/icon.library`. Read [Kickstart 1.3 and 2.x/3.x](#kickstart-13-and-2x3x).
 - The OS 3.5 colour icons and NewIcons are out of scope. The
   [Stöcker description](#sources) explains both.
 
@@ -174,6 +175,7 @@ The offsets come from `icon_lib.fd` (I&A `node056E`).
 | Item | 1.3 | 2.x and 3.x | Evidence |
 | --- | --- | --- | --- |
 | icon.library | Not in ROM. Workbench 1.3 loads it from `LIBS:` | In ROM | Measured (`a500`, `a1200`). Nico Bendlin reports the same |
+| The bytes of a tool or project icon | The same | The same | Measured: icon.library 34.2 and the 3.1 ROM write and read the same file |
 | `GetDiskObjectNew`, `DeleteDiskObject`, `Get`/`PutDefDiskObject` | No | V36 and V37 | RKM `node0243` |
 | `PutDiskObject` tells Workbench about the new icon | No | Yes, from V2.0 | I&A `node018E` |
 | `gg_UserData` revision and `DrawerData` flags | 0, 56 bytes | 1, 62 bytes | I&A `node0138`, Stöcker |
@@ -183,10 +185,19 @@ The file layout is the same for 1.x and 2.x icons (Stöcker). A tool or
 project icon with `gg_UserData` 0 and no `DrawerData` has no part that
 changed.
 
+To use icon.library on Kickstart 1.3, put `libs/icon.library` on the boot
+disk. At boot, `LIBS:` is the `libs` drawer of the boot disk: the `wb13`
+variants of the example open the library from there. The starter copies the
+library from the owner's Workbench 1.3 disk. Read
+[system files](../starter/toolchain.md#system-files-from-the-owners-workbench-disks).
+
 ## Make an icon from a picture
 
-This procedure is our adaptation. The `handmade` variant of the example
-checks the byte layout that it makes.
+This procedure is our adaptation. `scripts/icon.py` does it, and `build`
+runs it for each icon table of `amiga.toml` (read
+[project settings](../starter/toolchain.md#project-settings)). The
+`from-picture` variants of the example check its output with icon.library
+on both targets.
 
 1. Draw the picture with 4 colours. Number the colours 0 to 3 in the order
    of the Workbench pens. Colour 0 is the background.
@@ -199,8 +210,8 @@ checks the byte layout that it makes.
 5. Put the file beside the program, with the name of the program and
    `.info` added.
 
-The starter has no host tool that converts a picture, and `build` does not
-put a `.info` file on the disk. Each is a change to the starter's tools.
+`icon.py` makes tool and project icons. A drawer or disk icon needs a
+`DrawerData`, which it does not write.
 
 ## Measured results
 
@@ -222,18 +233,22 @@ Amiberry 8.5.0:
 - On `a500` (Kickstart 1.3), `OpenLibrary("icon.library", 33)` fails on a
   disk with no `LIBS:`. dos.library and intuition.library open in the same
   run.
+- With icon.library 34.2 in `libs/` (`wb13`), every result agrees with the
+  model of the `a1200` build. `PutDiskObject` of 34.2 also writes the magic
+  as the program set it (`wb13-no-magic`).
+- `GetDiskObject` reads the icon that `icon.py` made from a picture, on
+  both targets (`from-picture`, `wb13-from-picture`). The `wrong-picture`
+  control fails.
 
 ## Open questions
 
-- Does the icon.library of Workbench 1.3 read these files? A check needs
-  `LIBS:icon.library` from the owner's Workbench 1.3 disk on the boot
-  disk. The starter's tools cannot add it yet.
 - How does Workbench show the icon, with its name and highlight? Only a
   person at a Workbench screen can see it.
 - RKM `node0244` says that the case of a tool type name is significant.
   The `FindToolType` autodoc (I&A `node0186`) shows "filetype" that finds
   "FILETYPE". Not measured. Use the case of the icon.
 - Drawer and disk icons (`DrawerData`) and Kickstart 3.2 are not measured.
+- Only icon.library 34.2 of Workbench 1.3 is measured.
 
 ## Sources
 

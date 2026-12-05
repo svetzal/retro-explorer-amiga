@@ -102,7 +102,7 @@ def image_header(data_pointer: int) -> bytes:
 
 def info_file(variant: str, data: int) -> bytes:
     """The .info file, in the order of the Stoecker description."""
-    handmade = variant == "handmade"
+    handmade = variant in ("handmade", "from-picture")
     select = variant == "select"
     project = variant == "project"
     pointer = (lambda offset: 1) if handmade else (lambda offset: data + offset)
@@ -158,7 +158,8 @@ def result(variant: str) -> bytes:
     project = variant == "project"
     flags = GADGIMAGE | (GADGHIMAGE if select else 0)
     image = w(WIDTH) + w(HEIGHT) + w(DEPTH) + bytes([3, 0])
-    out = l(1) + l(1) + l(len(info_file(variant, 0))) + l(1)
+    written = 0 if variant == "from-picture" else 1  # build wrote it, not the program
+    out = l(1) + l(written) + l(len(info_file(variant, 0))) + l(1)
     out += w(WB_DISKMAGIC) + w(WB_DISKVERSION)
     out += w(WIDTH) + w(HEIGHT + 1) + w(flags)
     out += bytes([WBPROJECT if project else WBTOOL, 0]) + l(STACK)
@@ -189,12 +190,26 @@ def drawn(variant: str, plane: int) -> bytes:
     return out
 
 
+# Variants that give the same result as another variant. `wrong-picture`
+# is a control: build made its icon from the selected picture, and the
+# model still expects crate.png.
+SAME_AS = {
+    "wb13": "tool",
+    "wb13-from-picture": "from-picture",
+    "wrong-picture": "from-picture",
+    "wb13-no-magic": "no-magic",
+}
+# With these variants, build puts icon.library 34.2 of Workbench 1.3 in LIBS:.
+WORKBENCH_13 = {"wb13", "wb13-from-picture", "wb13-no-magic"}
+
+
 def expected_memory(target: str, variant: str | None, data: int) -> dict[str, bytes]:
-    variant = variant or "tool"
-    diskobject = info_file(variant, data)[:78] + bytes(2)
-    if variant == "handmade":  # the program's own DiskObject is the tool icon
-        diskobject = info_file("tool", data)[:78] + bytes(2)
-    if target == "a500":
+    name = variant or "tool"
+    variant = SAME_AS.get(name, name)
+    # The program's own DiskObject is the tool icon unless a variant changes it.
+    own = variant if variant in ("project", "select", "no-magic") else "tool"
+    diskobject = info_file(own, data)[:78] + bytes(2)
+    if target == "a500" and name not in WORKBENCH_13:
         # Kickstart 1.3 has no icon.library in ROM and the disk has no
         # LIBS: drawer. The program carries on with no icon.
         return {

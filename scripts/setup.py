@@ -1,8 +1,9 @@
-"""Prepare references and the owner's Kickstart ROMs in ignored local/.
+"""Prepare references, the owner's Kickstart ROMs and system files in ignored local/.
 
-Reference files come from the locations in resources.json. Kickstart ROMs are
-never downloaded: they are copied from the owner's licensed products, which
-environment variables (or .env) name. See firmware.json.
+Reference files come from the locations in resources.json. Kickstart ROMs and
+system files (such as a library from a Workbench disk) are never downloaded:
+they are copied from the owner's licensed products, which environment
+variables (or .env) name. See firmware.json.
 """
 
 import argparse
@@ -36,6 +37,7 @@ class SetupOptions(BaseModel):
     pages: str | None = None
     list_resources: bool = Field(default=False, alias="list")
     resources: list[str] | None = Field(default=None, alias="resource")
+    system_files: list[str] | None = Field(default=None, alias="system_file")
 
 
 class ConsoleGateway:
@@ -236,6 +238,11 @@ def parse_options(argv: list[str] | None) -> SetupOptions:
     parser.add_argument(
         "--resource", action="append", help="Cache this resource ID; repeat for more sources"
     )
+    parser.add_argument(
+        "--system-file",
+        action="append",
+        help="Copy and verify this file of firmware.json from your licensed disks; repeat for more",
+    )
     return SetupOptions.model_validate(vars(parser.parse_args(argv)))
 
 
@@ -284,6 +291,11 @@ def main(
             return 0
         page_range = parse_page_range(options.pages)
         selected = select_resources(resources, options.resources, pdf_only=page_range is not None)
+        if options.system_files:
+            values = envfile.settings(root, environ)
+            for file_id in options.system_files:
+                print(firmware.provision_file(root, file_id, values))
+            return 0
         if options.firmware_only:
             target = options.target or (console or ConsoleGateway()).choose_target()
             for line in firmware.provision(root, target, envfile.settings(root, environ)):

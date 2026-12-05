@@ -340,3 +340,32 @@ class DescribeReferenceDownloads:
             setup.DownloadGateway().fetch(remote, tmp_path / "reference.pdf")
 
         assert list(tmp_path.iterdir()) == []
+
+
+class DescribeSystemFileSetup:
+    def should_copy_each_named_system_file(
+        self,
+        project: Path,
+        owner_disk: Callable[[Path], dict[str, str]],
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        environ = owner_disk(project)
+
+        result = setup.main(["--system-file", "test-library"], project, environ=environ)
+
+        assert result == 0
+        assert "verified Test library" in capsys.readouterr().out
+        assert (project / "local/workbench/test-library").is_file()
+
+    def should_explain_an_unknown_file_without_a_traceback(
+        self,
+        project: Path,
+        owner_disk: Callable[[Path], dict[str, str]],
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        owner_disk(project)
+
+        result = setup.main(["--system-file", "nope"], project, environ={})
+
+        assert result == 1
+        assert "no system file named 'nope'" in capsys.readouterr().err

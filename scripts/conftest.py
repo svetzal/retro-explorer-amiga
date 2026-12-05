@@ -7,6 +7,7 @@ import threading
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+import adf
 import pytest
 from references import Resource
 
@@ -131,6 +132,43 @@ def firmware_manifest(encrypted: bool) -> dict:
 def encrypt(rom: bytes, key: bytes) -> bytes:
     """Amiga Forever's scheme: a header, then the ROM XORed with the repeated key."""
     return b"AMIROMTYPE1" + bytes(b ^ key[i % len(key)] for i, b in enumerate(rom))
+
+
+# Original bytes standing in for a library on a Workbench disk.
+TEST_LIBRARY = b"original test library" * 8
+
+
+@pytest.fixture
+def owner_disk(tmp_path: Path) -> Callable[[Path], dict[str, str]]:
+    """Write a manifest with one system file, and an owner disk image that holds it."""
+
+    def _prepare(project: Path) -> dict[str, str]:
+        source = tmp_path / "owner-product"
+        (source / "adf").mkdir(parents=True, exist_ok=True)
+        program, library = tmp_path / "boot", tmp_path / "test.library"
+        program.write_bytes(b"program")
+        library.write_bytes(TEST_LIBRARY)
+        adf.bootable_adf(source / "adf/wb.adf", program, "wb", {"libs/test.library": library})
+        manifest = firmware_manifest(False)
+        manifest["files"] = {
+            "test-library": {
+                "title": "Test library",
+                "size": len(TEST_LIBRARY),
+                "sha256": hashlib.sha256(TEST_LIBRARY).hexdigest(),
+                "disk_path": "libs/test.library",
+                "offers": [
+                    {
+                        "variable": "TEST_PRODUCT_DIR",
+                        "path": "adf/wb.adf",
+                        "member": "libs/test.library",
+                    }
+                ],
+            }
+        }
+        (project / "firmware.json").write_text(json.dumps(manifest))
+        return {"TEST_PRODUCT_DIR": str(source)}
+
+    return _prepare
 
 
 @pytest.fixture

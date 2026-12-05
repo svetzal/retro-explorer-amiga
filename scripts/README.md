@@ -15,11 +15,13 @@ explains the tools and the evidence.
 | `setup.py --guidance-only` | Writes `local/INDEX.md` without a download |
 | `setup.py --list` | Lists the sources in `resources.json` |
 | `setup.py --resource ID` | Caches a source. PDF option `--pages FIRST:LAST`. |
+| `setup.py --system-file ID` | Copies a file of `firmware.json`, such as `wb13-icon-library`, out of the owner's Workbench disk image into `local/workbench/`, and does a check of it |
 | `doctor.py [--target T]` | Checks the tools, the isolation of Amiberry and the target's ROM. It does not boot the machine |
-| `amiga.py build <folder>` | Assembles `main.s` and writes `build/<project>/<project>.adf` |
+| `amiga.py build <folder>` | Assembles `main.s` and writes `build/<project>/<project>.adf`, with the files, system files and icons of the `[disk]` table |
 | `amiga.py run <folder>` | Checks the ROM and opens Amiberry in a window |
 | `amiga.py snapshot <folder>` | Runs headless to the checkpoint and saves the evidence |
 | `amiga.py check <folder>` | Runs each target to the checkpoint and compares the evidence with `expected.py` |
+| `icon.py <picture> <out.info>` | Makes a Workbench icon from a picture of up to 4 pens. `--help` lists the settings |
 
 `amiga.py` takes `--target <name>` and `--variant <name>`. Run
 `uv run python scripts/amiga.py --help` for the full description.
@@ -95,6 +97,14 @@ installed. Each one must fail on the named evidence:
 | first-screen `wrong-colour` | Memory and screen |
 | first-screen `copper-off` | Registers and screen |
 | first-screen `no-checkpoint` | Execution |
+| workbench-icon `wrong-picture` (`a1200`) | Memory: `build` made the icon from another picture |
+
+The same spec runs the workbench-icon `from-picture` check on `a1200`, and
+`wb13-from-picture` on `a500` when `wb13-icon-library` is installed. Each
+one must pass: icon.library reads the icon that `icon.py` made.
+
+`icon.py` writes the tool and project icons of OS 1.x and 2.x. It does not
+write drawer or disk icons, NewIcons or the OS 3.5 colour icons.
 
 The unit specs show that `doctor.py` fails on a path outside the repository.
 They also show that `firmware.py` refuses a wrong ROM, a short ROM and an

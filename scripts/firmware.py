@@ -1,4 +1,4 @@
-"""Copy the owner's licensed Kickstart ROMs into ignored `local/roms/` and verify them.
+"""Copy the owner's licensed Kickstart ROMs and system files into ignored `local/`.
 
 Kickstart ROMs are never downloaded. `firmware.json` records each acceptable
 ROM by the SHA-256 of its decoded content, and the owner's products that
@@ -8,18 +8,24 @@ Amiga Forever stores ROMs encrypted: an 11-byte `AMIROMTYPE1` header, then the
 ROM XORed with the bytes of `rom.key`, repeated. The starter copies the
 encrypted file and `rom.key` unchanged, because Amiberry decrypts the ROM when
 `rom.key` is in the same folder. Verification decodes in memory only.
+
+A system file, such as a library from a Workbench disk, is read out of the
+owner's disk image and kept in `local/workbench/`. A project puts it on its
+boot disk with `system = [...]` in the [disk] table of amiga.toml.
 """
 
 import hashlib
 from collections.abc import Mapping
 from pathlib import Path
 
+import adf
 import envfile
 from files import atomic_bytes
 from pydantic import BaseModel, ConfigDict, Field
 
 MANIFEST = "firmware.json"
 ROM_FOLDER = Path("local/roms")
+FILE_FOLDER = Path("local/workbench")
 KEY_NAME = "rom.key"
 ENCRYPTED_HEADER = b"AMIROMTYPE1"
 Sha256 = Field(pattern=r"^[0-9a-f]{64}$")
@@ -54,12 +60,33 @@ class Rom(BaseModel):
     offers: list[Offer] = Field(min_length=1)
 
 
+class FileOffer(Location):
+    """A file inside a disk image: `path` is the image, `member` the file on it."""
+
+    member: str
+
+
+class SystemFile(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    title: str
+    size: int = Field(gt=0)
+    sha256: str = Sha256
+    disk_path: str
+    offers: list[FileOffer] = Field(min_length=1)
+
+
 class Manifest(BaseModel):
     model_config = ConfigDict(frozen=True)
     sources: dict[str, Source]
     key: Location
     roms: dict[str, Rom]
     targets: dict[str, list[str]]
+    files: dict[str, SystemFile] = {}
+
+    def system_file(self, file_id: str) -> SystemFile:
+        if file_id not in self.files:
+            raise FirmwareError(f"{MANIFEST} records no system file named {file_id!r}")
+        return self.files[file_id]
 
     def rom_ids(self, target: str) -> list[str]:
         if target not in self.targets:
@@ -206,3 +233,73 @@ def _publish(path: Path, data: bytes) -> None:
             return
         raise FirmwareError(f"{path} exists and differs; inspect it before you remove it")
     atomic_bytes(path, data)
+
+
+def file_path(root: Path, file_id: str) -> Path:
+    return root / FILE_FOLDER / file_id
+
+
+def _check_file(item: SystemFile, data: bytes, label: str) -> None:
+    found = hashlib.sha256(data).hexdigest()
+    if len(data) != item.size or found != item.sha256:
+        raise FirmwareError(
+            f"{label}: {len(data)} bytes, SHA-256 {found}, differs from {item.title} in {MANIFEST}"
+        )
+
+
+def where_to_get_file(manifest: Manifest, file_id: str) -> str:
+    item = manifest.system_file(file_id)
+    lines = [
+        f"  {item.title}: set {offer.variable} to {manifest.sources[offer.variable].folder} "
+        f"(product: {manifest.sources[offer.variable].product}; "
+        f"disk image: {offer.path}; file: {offer.member})"
+        for offer in item.offers
+    ]
+    return (
+        f"Run: uv run python scripts/setup.py --system-file {file_id}\n"
+        "Set the variable in your environment or in .env at the repository root "
+        "(copy .env.example) first:\n" + "\n".join(lines)
+    )
+
+
+def installed_file(root: Path, file_id: str) -> Path:
+    """The verified local copy of a system file."""
+    manifest = load(root)
+    item = manifest.system_file(file_id)
+    path = file_path(root, file_id)
+    if not path.is_file():
+        raise FirmwareError(
+            f"The system file {file_id} ({item.title}) is not installed in {FILE_FOLDER}/.\n"
+            + where_to_get_file(manifest, file_id)
+        )
+    _check_file(item, path.read_bytes(), str(path))
+    return path
+
+
+def provision_file(root: Path, file_id: str, values: Mapping[str, str]) -> str:
+    """Copy a system file out of the owner's disk image, and verify it."""
+    manifest = load(root)
+    item = manifest.system_file(file_id)
+    installed = file_path(root, file_id)
+    if installed.is_file():
+        _check_file(item, installed.read_bytes(), str(installed))
+        return f"{file_id}: {item.title} is installed and verified"
+    reasons = []
+    for offer in item.offers:
+        folder = envfile.folder(values, offer.variable)
+        image = folder / offer.path if folder else None
+        if image is None or not image.is_file():
+            reasons.append(
+                f"{offer.variable} is not set" if image is None else f"{image} does not exist"
+            )
+            continue
+        try:
+            data = adf.extract(image, offer.member)
+        except adf.DiskError as error:
+            raise FirmwareError(str(error)) from error
+        _check_file(item, data, f"{image}:{offer.member}")
+        _publish(file_path(root, file_id), data)
+        return f"{file_id}: verified {item.title} from {offer.variable}"
+    raise FirmwareError(
+        f"{file_id}: not available ({'; '.join(reasons)})\n" + where_to_get_file(manifest, file_id)
+    )

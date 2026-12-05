@@ -53,6 +53,35 @@ targets = ["a1200"]
 defines = ["HANDMADE"]
 targets = ["a1200"]
 
+# build makes workbench-icon.info from crate.png (scripts/icon.py) and puts
+# it on the disk. The program only reads it.
+[variants.from-picture]
+defines = ["FROM_PICTURE"]
+targets = ["a1200"]
+
+[variants.from-picture.disk.icons.workbench-icon]
+picture = "crate.png"
+tool_types = ["SOUND=ON", "SPEED=FAST"]
+stack = 8192
+
+# Kickstart 1.3 with icon.library 34.2 from the owner's Workbench 1.3 disk
+# in LIBS:. Install it with: uv run python scripts/setup.py --system-file wb13-icon-library
+[variants.wb13]
+targets = ["a500"]
+disk = { system = ["wb13-icon-library"] }
+
+[variants.wb13-from-picture]
+defines = ["FROM_PICTURE"]
+targets = ["a500"]
+
+[variants.wb13-from-picture.disk]
+system = ["wb13-icon-library"]
+
+[variants.wb13-from-picture.disk.icons.workbench-icon]
+picture = "crate.png"
+tool_types = ["SOUND=ON", "SPEED=FAST"]
+stack = 8192
+
 # Failure controls: each check must FAIL.
 [variants.no-magic]
 defines = ["NO_MAGIC"]
@@ -63,3 +92,19 @@ control = true
 defines = ["MOVED"]
 targets = ["a1200"]
 control = true
+
+[variants.wrong-picture]
+defines = ["FROM_PICTURE"]
+targets = ["a1200"]
+control = true
+
+[variants.wrong-picture.disk.icons.workbench-icon]
+picture = "crate-selected.png"
+tool_types = ["SOUND=ON", "SPEED=FAST"]
+stack = 8192
+
+[variants.wb13-no-magic]
+defines = ["NO_MAGIC"]
+targets = ["a500"]
+control = true
+disk = { system = ["wb13-icon-library"] }

@@ -8,16 +8,19 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import adf
 import amiberry
 import amiga
 import firmware
 import native
 import numpy as np
 import pytest
+from conftest import TEST_LIBRARY
 from PIL import Image
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 FIRST_SCREEN = REPOSITORY / "examples/first-screen"
+WORKBENCH_ICON = REPOSITORY / "examples/workbench-icon"
 TARGET_TABLE = """
 [targets.a500]
 model = "A500"
@@ -574,6 +577,93 @@ class DescribeCommands:
             amiga.Host().tool("vasm")
 
 
+class DescribeDisk:
+    DISK = """
+[disk]
+files = { "docs/readme.txt" = "readme.txt" }
+system = ["test-library"]
+
+[disk.icons.demo]
+picture = "icon.png"
+tool_types = ["A=1"]
+
+[variants.plain]
+disk = {}
+"""
+
+    @pytest.fixture
+    def project(self, owned_root: Path, owner_disk: Callable[[Path], dict[str, str]]) -> Path:
+        firmware.provision_file(owned_root, "test-library", owner_disk(owned_root))
+        folder = write_project(owned_root / "demo", TARGET_TABLE + self.DISK)
+        (folder / "readme.txt").write_text("read me\n")
+        picture = Image.new("P", (2, 1))
+        picture.putpalette([0, 0, 0, 255, 255, 255, 255, 0, 0, 0, 0, 255])
+        picture.putdata([1, 2])
+        picture.save(folder / "icon.png")
+        return folder
+
+    def should_put_files_system_files_and_icons_on_the_disk(
+        self, owned_root: Path, project: Path
+    ) -> None:
+        host = host_for(owned_root, FakeMachine, ROM_CONFIG)
+
+        assert amiga.main(["build", str(project)], host) == 0
+
+        image = owned_root / "build/demo/demo.adf"
+        info = adf.extract(image, "demo.info")
+        assert adf.extract(image, "docs/readme.txt") == b"read me\n"
+        assert adf.extract(image, "libs/test.library") == TEST_LIBRARY
+        assert info[:2] == bytes.fromhex("e310") and info.endswith(b"A=1\0")
+        assert info[78 + 20 :][:4] == bytes.fromhex("8000 4000")  # pens 1, 2: bit 0, bit 1
+
+    def should_use_only_the_variant_disk_table(self, owned_root: Path, project: Path) -> None:
+        host = host_for(owned_root, FakeMachine, ROM_CONFIG)
+
+        assert amiga.main(["build", str(project), "--variant", "plain"], host) == 0
+
+        with pytest.raises(adf.DiskError):
+            adf.extract(owned_root / "build/demo-plain/demo.adf", "demo.info")
+
+    @pytest.mark.parametrize(
+        "change, message",
+        [
+            (lambda folder: (folder / "readme.txt").unlink(), "readme.txt does not exist"),
+            (lambda folder: (folder / "icon.png").write_text("x"), "icon.png"),
+            (
+                lambda folder: firmware.file_path(folder.parent, "test-library").unlink(),
+                "setup.py --system-file test-library",
+            ),
+        ],
+    )
+    def should_explain_a_disk_file_that_build_cannot_use(
+        self,
+        owned_root: Path,
+        project: Path,
+        change: Callable[[Path], object],
+        message: str,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        change(project)
+        host = host_for(owned_root, FakeMachine, ROM_CONFIG)
+
+        assert amiga.main(["build", str(project)], host) == 1
+
+        assert message in capsys.readouterr().err
+
+    def should_refuse_a_disk_path_named_twice(
+        self, owned_root: Path, project: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        settings = (project / "amiga.toml").read_text()
+        (project / "amiga.toml").write_text(
+            settings.replace('"docs/readme.txt"', '"LIBS/test.library"')
+        )
+        host = host_for(owned_root, FakeMachine, ROM_CONFIG)
+
+        assert amiga.main(["build", str(project)], host) == 1
+
+        assert "named twice" in capsys.readouterr().err
+
+
 # ---- Real checks: vasm, xdftool, Amiberry and the owner's Kickstart ROMs ----
 
 
@@ -658,3 +748,39 @@ class DescribeRealIsolation:
 
         assert paths["rom_path"].startswith(str(REPOSITORY))
         assert amiberry.outside_paths(paths, REPOSITORY) == {}
+
+
+def installed_system_file(file_id: str) -> bool:
+    try:
+        firmware.installed_file(REPOSITORY, file_id)
+    except firmware.FirmwareError:
+        return False
+    return True
+
+
+@pytest.mark.integration
+class DescribeRealWorkbenchIcon:
+    """icon.library reads the .info file that build makes from a picture."""
+
+    def should_read_the_icon_made_from_the_picture_on_kickstart_31(self) -> None:
+        require_firmware("a1200")
+
+        code, kinds = real_check(WORKBENCH_ICON, "a1200", "from-picture")
+
+        assert (code, kinds["execution"], kinds["memory"]) == (0, "PASS", "PASS")
+
+    def should_fail_when_build_makes_the_icon_from_another_picture(self) -> None:
+        require_firmware("a1200")
+
+        code, kinds = real_check(WORKBENCH_ICON, "a1200", "wrong-picture")
+
+        assert (code, kinds["execution"], kinds["memory"]) == (1, "PASS", "FAIL")
+
+    def should_read_it_with_the_workbench_13_library_on_kickstart_13(self) -> None:
+        require_firmware("a500")
+        if not installed_system_file("wb13-icon-library"):
+            pytest.skip("run uv run python scripts/setup.py --system-file wb13-icon-library")
+
+        code, kinds = real_check(WORKBENCH_ICON, "a500", "wb13-from-picture")
+
+        assert (code, kinds["execution"], kinds["memory"]) == (0, "PASS", "PASS")

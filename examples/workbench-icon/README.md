@@ -26,6 +26,7 @@ the file layout and for how to make an icon from a picture.
 | Project icon of a saved file | `project` | `WBPROJECT` (4) | 1 | `GADGHCOMP` | 365 bytes: as the tool icon, and the default tool `workbench-icon` |
 | Tool icon with a selected image | `select` | `WBTOOL` | 2 | `GADGHIMAGE`: Workbench shows the second image | 582 bytes: a second `Image` and its planes |
 | Bytes from a host tool | `handmade` | `WBTOOL` | 1 | `GADGHCOMP` | 346 bytes, written with DOS `Write`, each pointer field 1 |
+| Icon made from a picture by `build` | `from-picture` | `WBTOOL` | 1 | `GADGHCOMP` | 346 bytes from [crate.png](crate.png). The program only reads it |
 
 Use a tool icon for the program and a project icon for each file that the
 program saves. A project icon names the program in `do_DefaultTool`, so a
@@ -33,9 +34,10 @@ double-click on the file starts the program. Use `select` when the inverted
 colours look wrong.
 
 Most programs do not write their own tool icon. They come with the `.info`
-file on their disk. The `handmade` variant shows the bytes of that file.
-The starter's `build` command puts only the program and
-`s/startup-sequence` on the disk, so it cannot add a `.info` file yet.
+file on their disk. Do that with an icon table in `amiga.toml`, as the
+`from-picture` variant does. `build` makes the icon from a picture with
+`scripts/icon.py` and puts it beside the program. Read
+[project settings](../../guidance/starter/toolchain.md#project-settings).
 
 | Item | Value |
 | --- | --- |
@@ -50,7 +52,8 @@ The starter's `build` command puts only the program and
 | Kickstart | icon.library | Result of this example |
 | --- | --- | --- |
 | 3.1 (`a1200`) | In ROM | The icon is written, read and drawn |
-| 1.3 (`a500`) | Not in ROM. Workbench 1.3 loads it from `LIBS:` | `OpenLibrary` fails on this disk. The program continues with no icon |
+| 1.3 (`a500`) | Not in ROM. Workbench 1.3 loads it from `LIBS:` | Main build: `OpenLibrary` fails, and the program continues with no icon |
+| 1.3 (`a500`), `wb13` variants | Version 34.2 from the owner's Workbench 1.3 disk, in `libs/` | The icon is written, read and drawn, with the same bytes as on 3.1 |
 
 ## Where the example is
 
@@ -64,7 +67,11 @@ The example is the four marked parts of [main.s](main.s):
 2. `; >>> EXAMPLE 2 of 4`: `OpenLibrary("icon.library", 33)`. If it fails,
    continue with no icon. Then `PutDiskObject(name, diskobj)`. It appends
    `.info` to the name. The `handmade` variant writes the bytes at
-   `handmade` with DOS instead.
+   `handmade` with DOS instead. The `from-picture` variants write nothing.
+   Their icon table in [amiga.toml](amiga.toml) makes the file from
+   [crate.png](crate.png), and `build` puts it on the disk. The palette
+   indexes of the picture are the pens 0 to 3. [crate-selected.png](crate-selected.png) is the
+   picture of the `wrong-picture` control.
 3. `; >>> EXAMPLE 3 of 4`: `GetDiskObject(name)` and `FindToolType`. The
    copies into the result block are for the check only.
 4. `; >>> EXAMPLE 4 of 4`: `DrawImage` of `gg_GadgetRender` and, if it is
@@ -108,6 +115,18 @@ uv run python scripts/amiga.py run examples/workbench-icon --variant select     
 uv run python scripts/amiga.py run examples/workbench-icon --variant handmade   # host-tool bytes
 ```
 
+```sh
+uv run python scripts/amiga.py run examples/workbench-icon --variant from-picture --target a1200
+uv run python scripts/amiga.py run examples/workbench-icon --variant wb13      # Kickstart 1.3
+```
+
+The `wb13` variants need icon.library from the owner's Workbench 1.3 disk.
+Install it once:
+
+```sh
+uv run python scripts/setup.py --system-file wb13-icon-library
+```
+
 The screen is grey with a crate at the top left. The `select` variant shows
 a second crate with white and blue swapped. The screen uses the default
 colours of Kickstart 3.1, not the Workbench colours.
@@ -117,6 +136,9 @@ uv run python scripts/amiga.py check examples/workbench-icon
 uv run python scripts/amiga.py check examples/workbench-icon --variant project
 uv run python scripts/amiga.py check examples/workbench-icon --variant select
 uv run python scripts/amiga.py check examples/workbench-icon --variant handmade
+uv run python scripts/amiga.py check examples/workbench-icon --variant from-picture
+uv run python scripts/amiga.py check examples/workbench-icon --variant wb13
+uv run python scripts/amiga.py check examples/workbench-icon --variant wb13-from-picture
 ```
 
 `check` compares these memory regions with the model in
@@ -126,13 +148,14 @@ uv run python scripts/amiga.py check examples/workbench-icon --variant handmade
 - `file`: every byte of the `.info` file. The order of the parts and the
   encoding of the texts come from the guide. The pointer fields hold the
   addresses of the program's structures, so the model uses `data`. In the
-  `handmade` file they are 1.
+  `handmade` and `from-picture` files they are 1.
 - `result`: the fields that `GetDiskObject` returned, the plane data of
   each image, and `ON` from `FindToolType`. Its last two longs are 1 when
   dos.library and intuition.library opened.
 - `drawn_plane0` and `drawn_plane1`: the 18 screen rows after `DrawImage`.
-- On `a500`, every region shows no icon: icon.library did not open, and the
-  program continued.
+- On `a500`, the main build shows no icon in every region: icon.library did
+  not open, and the program continued. The `wb13` variants give the same
+  results as the `a1200` builds.
 
 These failure controls must fail:
 
@@ -140,16 +163,21 @@ These failure controls must fail:
   magic is, and `GetDiskObject` refuses it: `result` and the drawn planes
   are wrong.
 - `moved` draws the image 1 pixel to the right. The drawn planes are wrong.
+- `wrong-picture` makes the icon from `crate-selected.png`. The file, the
+  result and the drawn planes are wrong.
+- `wb13-no-magic` is `no-magic` with the Workbench 1.3 icon.library.
 
 ```sh
 uv run python scripts/amiga.py check examples/workbench-icon --variant no-magic
 uv run python scripts/amiga.py check examples/workbench-icon --variant moved
+uv run python scripts/amiga.py check examples/workbench-icon --variant wrong-picture
+uv run python scripts/amiga.py check examples/workbench-icon --variant wb13-no-magic
 ```
 
 The check proves what icon.library writes and reads, and what `DrawImage`
-puts in the bitplanes, in Amiberry 8.5.0 with Kickstart 3.1. It does not
-show the icon in a Workbench window. It does not prove that Kickstart 1.3
-reads the file: that needs `LIBS:icon.library` from a Workbench 1.3 disk.
+puts in the bitplanes, in Amiberry 8.5.0. It covers Kickstart 3.1, and
+Kickstart 1.3 with icon.library 34.2. It does not show the icon in a
+Workbench window.
 The screen picture is not compared. No person looked at it.
 
 ## Sources
@@ -181,8 +209,9 @@ These facts come from the check, not from a source:
 
 - `PutDiskObject` writes `do_Magic` and `do_Version` as the program set
   them, and writes each pointer as an address. RKM `node0241` says that
-  it supplies the magic. The `no-magic` control shows that it does not, with
-  Kickstart 3.1.
-- `GetDiskObject` accepts 1 in each pointer field (`handmade`).
+  it supplies the magic. The `no-magic` and `wb13-no-magic` controls show
+  that it does not, with Kickstart 3.1 and with icon.library 34.2.
+- `GetDiskObject` accepts 1 in each pointer field (`handmade`,
+  `from-picture`, `wb13-from-picture`).
 - Kickstart 1.3 has no icon.library in ROM (`a500`). In the same run,
   dos.library and intuition.library open.
