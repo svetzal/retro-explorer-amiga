@@ -1,0 +1,65 @@
+# Settings for scripts/amiga.py. Paths are relative to this folder.
+source = "main.s"
+cpu = "68000"
+
+# The first target is the default. a1200 comes first because Kickstart 3.1
+# has icon.library in ROM. Kickstart 1.3 does not, and this disk has no
+# LIBS: drawer, so on a500 the check shows the program without an icon.
+# Copied from the target tables in guidance/starter/toolchain.md.
+[targets.a1200]
+model = "A1200"
+kickstart = ["kick31-a1200", "kick32-a1200"]
+video = "ntsc"
+cpu = "68020"
+chipset = "aga"
+chip_kib = 2048
+slow_kib = 0
+fast_kib = 0
+
+[targets.a500]
+model = "A500"
+kickstart = ["kick13"]
+video = "ntsc"
+cpu = "68000"
+chipset = "ocs"
+chip_kib = 512
+slow_kib = 512
+fast_kib = 0
+
+[check]
+checkpoint = 1
+seconds = 60
+
+# The program writes the address of its data section at $108.
+[check.memory]
+diskobject = { at = "data", size = 80 }
+file = { at = "data", offset = 1536, size = 640 }
+result = { at = "data", offset = 2304, size = 520 }
+drawn_plane0 = { at = "data", offset = 4416, size = 720 }
+drawn_plane1 = { at = "data", offset = 12416, size = 720 }
+
+# A project icon for a file that the program saved, with a default tool.
+[variants.project]
+defines = ["PROJECT"]
+targets = ["a1200"]
+
+# A second image for the selected icon (GADGHIMAGE).
+[variants.select]
+defines = ["SELECT"]
+targets = ["a1200"]
+
+# The .info bytes written with DOS, as a host tool would make them.
+[variants.handmade]
+defines = ["HANDMADE"]
+targets = ["a1200"]
+
+# Failure controls: each check must FAIL.
+[variants.no-magic]
+defines = ["NO_MAGIC"]
+targets = ["a1200"]
+control = true
+
+[variants.moved]
+defines = ["MOVED"]
+targets = ["a1200"]
+control = true

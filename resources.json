@@ -203,5 +203,15 @@
       "format": "txt",
       "url": "https://raw.githubusercontent.com/earok/GloomAmiga/179b8762c3754594dde9c40f2b3ef1fcaee028e4/gloom.s"
     }
+  },
+  {
+    "id": "stoecker-icon-formats",
+    "kind": "web",
+    "title": "Amiga Icon Formats",
+    "citation": "Dirk Stöcker, 17 February 2002, as published at www.evillabs.net (page last edited 2011-11-06). One author's description of the .info file.",
+    "accessed": "2026-12-05",
+    "notes": "The OS 1.x/2.x .info layout: DiskObject, DrawerData, the two Images and their planes, the text and tool type encoding, DrawerData2. Also the NewIcons and OS 3.5 extensions.",
+    "url": "http://www.evillabs.net/index.php/Amiga_Icon_Formats",
+    "archive_url": "http://web.archive.org/web/20240411120617/http://www.evillabs.net/index.php/Amiga_Icon_Formats"
   }
 ]
