@@ -154,6 +154,38 @@ HOME=local/amiberry-home Amiberry --model A500 -r local/roms/kick13.rom \
 `chipmem_size` counts 512 KiB units, `bogomem_size` counts 256 KiB units and
 `fastmem_size` counts MiB.
 
+### Open a disk image that is not a project
+
+`scripts/amiga.py` launches only a project folder. Sometimes the owner asks
+to open a different image in a window, for example a hard disk image for a
+SCSI card emulator. For that, do these steps:
+
+1. Find the project that made the image. If that project has machine
+   settings or a launcher, use its model, ROM, CPU and memory. Do not guess
+   the machine.
+2. Copy the image to the scratchpad or to `local/system/`, and boot the
+   copy. The emulated machine can write to the image. When the owner closes
+   the window, AmigaOS does not shut down. The original stays as the owner
+   made it.
+3. Attach an RDB hard disk image with this setting. With 0 for the sectors,
+   surfaces and reserved blocks, Amiberry reads the geometry and the
+   partitions from the RDB. The path must not contain a comma.
+
+   ```sh
+   -s hardfile2=rw,DH0:<image>,0,0,0,512,0,,uaehf0
+   ```
+
+4. Add `-G`. Without it, Amiberry stops at its settings window and does not
+   boot.
+5. Do not use the settings window to examine the settings. It did not show
+   the settings of the command line. Run the same command with
+   `--dump-config` instead. Compare the `cpu_model`, `chipset`,
+   `chipset_compatible`, memory, `kickstart_rom_file` and `hardfile2` lines
+   with the machine settings.
+6. Start the command in the background. It ends when the owner closes the
+   window. An exit code of 0 does not show that the image booted. Ask the
+   owner what the screen shows.
+
 ### Standard targets
 
 | Target | Model | Kickstart | CPU | Chipset | Memory | Video |

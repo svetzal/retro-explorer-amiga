@@ -8,6 +8,14 @@ ends. [The system guide](guidance/starter/system.md) gives the procedure.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-06
+
+### Added
+
+- The toolchain guide tells how to open a disk image from outside a project:
+  for example, a hard disk image for a SCSI card emulator. Boot a copy, add `-G`
+  and use `--dump-config` to examine the settings.
+
 ## [0.4.0] - 2026-12-05
 
 ### Added
